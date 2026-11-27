@@ -6,17 +6,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +34,7 @@ import com.example.madd7_writedrawapp.*
 @Composable
 fun HomeScreen(
     onBell: () -> Unit = {},
+    onProfile: () -> Unit = {},
     onChip: (String) -> Unit = {},
     onStartPrompt: () -> Unit = {},
     onWrite: () -> Unit = {},
@@ -37,6 +42,8 @@ fun HomeScreen(
     onViewAll: () -> Unit = {},
     onRecentWork: () -> Unit = {}
 ) {
+    var selectedFilter by remember { mutableStateOf("All") }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -45,62 +52,73 @@ fun HomeScreen(
     ) {
         // greeting row
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar("J", Amber, 44.dp)
+            Box(Modifier.clickable(onClick = onProfile)) {
+                Avatar("J", Amber, 44.dp)
+            }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clickable(onClick = onProfile)) {
                 Heading("Good afternoon, Joy")
                 MutedText("October 15, 2026")
             }
             CircleIconButton("🔔", onBell)
         }
         Gap(16)
-        ChipRow(onChip)
+        ChipRow { category ->
+            selectedFilter = category
+            onChip(category)
+        }
         Gap(16)
 
         // daily prompt card
-        Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(150.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BannerBrush)
-            ) {
-                Text(
-                    "DAILY PROMPT / 015",
-                    modifier = Modifier
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold
-                )
+        if (selectedFilter == "All" || selectedFilter == "Writing") {
+            Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BannerBrush)
+                ) {
+                    Text(
+                        "DAILY PROMPT / 015",
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Gap(14)
+                Heading(Sample.DAILY_PROMPT, 24.sp)
+                Gap(12)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "30 MIN",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    MutedText("Beginner  ·  Writing", 12.sp)
+                }
+                Gap(16)
+                AmberButton("Start prompt ↗", onStartPrompt)
             }
-            Gap(14)
-            Heading(Sample.DAILY_PROMPT, 24.sp)
-            Gap(12)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "30 MIN",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.width(10.dp))
-                MutedText("Beginner  ·  Writing", 12.sp)
-            }
-            Gap(16)
-            AmberButton("Start prompt ↗", onStartPrompt)
+            Gap(20)
         }
 
-        Gap(20)
         LinkText("Make a little space", 12.sp, color = Muted)
         Gap(8)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ActionCard("✏️", "Write", "Let the words out.", onWrite, Modifier.weight(1f))
-            ActionCard("🎨", "Draw", "Follow your instinct.", onDraw, Modifier.weight(1f))
+            if (selectedFilter == "All" || selectedFilter == "Writing") {
+                ActionCard("✏️", "Write", "Let the words out.", onWrite, Modifier.weight(1f))
+            }
+            if (selectedFilter == "All" || selectedFilter == "Drawing") {
+                ActionCard("🎨", "Draw", "Follow your instinct.", onDraw, Modifier.weight(1f))
+            }
         }
 
         Gap(22)

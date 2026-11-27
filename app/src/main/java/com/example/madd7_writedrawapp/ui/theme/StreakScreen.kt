@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,9 +45,30 @@ private val calendar = listOf(
 
 @Composable
 fun StreakScreen(
+    viewModel: AppViewModel? = null,
     onBack: () -> Unit = {},
     onCalendar: () -> Unit = {}
 ) {
+    val worksList = if (viewModel != null) {
+        val works by viewModel.works.collectAsState()
+        works
+    } else {
+        emptyList()
+    }
+
+    val totalCompletedWorks = remember(worksList) {
+        // Base count + newly completed works by current user (@joy)
+        24 + worksList.count { it.author == "@joy" }
+    }
+
+    val totalPromptsCompleted = remember(worksList) {
+        55 + worksList.count { it.author == "@joy" && !it.promptTitle.isNullOrBlank() }
+    }
+
+    val totalPublicWorks = remember(worksList) {
+        16 + worksList.count { it.author == "@joy" && it.visibility == "PUBLIC" }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // top bar
         Row(
@@ -115,9 +139,9 @@ fun StreakScreen(
 
             // stats
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatCard("✏️", "24", "Works completed", Modifier.weight(1f))
-                StatCard("✨", "55", "Prompts completed", Modifier.weight(1f))
-                StatCard("🌐", "16", "Public works", Modifier.weight(1f))
+                StatCard("✏️", "$totalCompletedWorks", "Works completed", Modifier.weight(1f))
+                StatCard("✨", "$totalPromptsCompleted", "Prompts completed", Modifier.weight(1f))
+                StatCard("🌐", "$totalPublicWorks", "Public works", Modifier.weight(1f))
             }
 
             Gap(18)

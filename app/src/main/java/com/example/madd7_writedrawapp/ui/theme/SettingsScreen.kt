@@ -1,0 +1,238 @@
+package com.example.madd7_writedrawapp.ui.theme
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.madd7_writedrawapp.Amber
+import com.example.madd7_writedrawapp.AmberSoft
+import com.example.madd7_writedrawapp.CardDark
+import com.example.madd7_writedrawapp.CardWhite
+import com.example.madd7_writedrawapp.ChipBg
+import com.example.madd7_writedrawapp.Ink
+import com.example.madd7_writedrawapp.Muted
+import com.example.madd7_writedrawapp.StrokeC
+import com.example.madd7_writedrawapp.WriteDrawTheme
+
+@Composable
+fun SettingsScreen(
+    viewModel: AppViewModel,
+    onBack: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val prefs by viewModel.userPreferences.collectAsState()
+
+    val timeOptions = listOf("08:00 AM", "12:30 PM", "08:00 PM", "09:30 PM")
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        // Header
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton("←", onBack)
+            Text(
+                "Settings", Modifier.weight(1f),
+                color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.size(40.dp))
+        }
+
+        Gap(16)
+
+        // Practice Reminders
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardWhite, 20.dp, bordered = true)
+                .padding(18.dp)
+        ) {
+            Heading("Practice Reminders", 18.sp)
+            Gap(4)
+            MutedText("Receive gentle daily notifications to stay inspired.", 12.sp)
+            Gap(12)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Enable Reminders", color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = prefs.reminderEnabled,
+                    onCheckedChange = {
+                        viewModel.updatePreferences(prefs.copy(reminderEnabled = it))
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Amber)
+                )
+            }
+
+            if (prefs.reminderEnabled) {
+                Gap(12)
+                MutedText("Scheduled Reminder Time:", 12.sp)
+                Gap(8)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    timeOptions.forEach { time ->
+                        val selected = prefs.reminderTime == time
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) Ink else ChipBg)
+                                .clickable {
+                                    viewModel.updatePreferences(prefs.copy(reminderTime = time))
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                time,
+                                color = if (selected) CardWhite else Muted,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Gap(16)
+
+        // Default Save Visibility
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardWhite, 20.dp, bordered = true)
+                .padding(18.dp)
+        ) {
+            Heading("Default Save Visibility", 18.sp)
+            Gap(4)
+            MutedText("Set the default privacy mode when completing new entries.", 12.sp)
+            Gap(14)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("PRIVATE" to "🔒 Private (Vault)", "PUBLIC" to "🌐 Public (Feed)").forEach { (visKey, label) ->
+                    val selected = prefs.defaultVisibility == visKey
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) AmberSoft else ChipBg)
+                            .border(1.dp, if (selected) Amber else StrokeC, RoundedCornerShape(14.dp))
+                            .clickable {
+                                viewModel.updatePreferences(prefs.copy(defaultVisibility = visKey))
+                            }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            color = Ink,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+
+        Gap(16)
+
+        // Accessibility Options
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardWhite, 20.dp, bordered = true)
+                .padding(18.dp)
+        ) {
+            Heading("Accessibility", 18.sp)
+            Gap(12)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("High Contrast Colors", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    MutedText("Enhances visual contrast for text elements.", 12.sp)
+                }
+                Switch(
+                    checked = prefs.highContrast,
+                    onCheckedChange = {
+                        viewModel.updatePreferences(prefs.copy(highContrast = it))
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Amber)
+                )
+            }
+
+            Gap(12)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Reduced Motion", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    MutedText("Minimizes UI animations and transitions.", 12.sp)
+                }
+                Switch(
+                    checked = prefs.reducedMotion,
+                    onCheckedChange = {
+                        viewModel.updatePreferences(prefs.copy(reducedMotion = it))
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Amber)
+                )
+            }
+        }
+
+        Gap(16)
+
+        // Demo Account Banner
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardDark)
+                .padding(16.dp)
+        ) {
+            Heading("Account & Synchronization", 16.sp)
+            Gap(4)
+            MutedText("Demo Mode Active: All data is stored locally on device. Remote cloud sync is disconnected.", 12.sp)
+            Gap(12)
+            OutlineButton(
+                text = "Reset Demo Data",
+                onClick = {
+                    Toast.makeText(context, "Demo data remains intact.", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF8F6F0, widthDp = 390, heightDp = 844)
+@Composable
+private fun SettingsPreview() {
+    WriteDrawTheme {
+        Box(Modifier.fillMaxSize())
+    }
+}

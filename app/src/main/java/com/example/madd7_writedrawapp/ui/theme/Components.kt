@@ -208,3 +208,139 @@ fun BottomNavBar(selected: Int, onSelect: (Int) -> Unit = {}) {
         }
     }
 }
+
+// ---------- dialogs & modals ----------
+@Composable
+fun SaveVisibilityDialog(
+    initialVisibility: String = "PRIVATE",
+    onConfirm: (visibility: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedVisibility by remember { mutableStateOf(initialVisibility) }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardWhite, 24.dp, bordered = true)
+                .padding(20.dp)
+        ) {
+            Heading("Save & Publish Options", 20.sp)
+            Gap(6)
+            MutedText("Choose how you'd like to store your work.", 13.sp)
+            Gap(16)
+
+            // Private Option
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(if (selectedVisibility == "PRIVATE") AmberSoft else ChipBg, 16.dp, bordered = true)
+                    .clickable { selectedVisibility = "PRIVATE" }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🔒", fontSize = 22.sp)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Private (Vault)", fontWeight = FontWeight.Bold, color = Ink, fontSize = 15.sp)
+                    MutedText("Saved to your personal vault only. Excluded from community feed.", 12.sp)
+                }
+            }
+
+            Gap(10)
+
+            // Public Option
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(if (selectedVisibility == "PUBLIC") AmberSoft else ChipBg, 16.dp, bordered = true)
+                    .clickable { selectedVisibility = "PUBLIC" }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🌐", fontSize = 22.sp)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Public (Community Feed)", fontWeight = FontWeight.Bold, color = Ink, fontSize = 15.sp)
+                    MutedText("Shared with the community. Everyone can discover and rate it.", 12.sp)
+                }
+            }
+
+            Gap(20)
+
+            AmberButton(
+                text = if (selectedVisibility == "PRIVATE") "Save to Vault" else "Publish to Feed",
+                onClick = { onConfirm(selectedVisibility) }
+            )
+            Gap(8)
+            OutlineButton("Cancel", onClick = onDismiss)
+        }
+    }
+}
+
+@Composable
+fun SuccessConfirmationModal(
+    visibility: String,
+    onViewWork: () -> Unit,
+    onDone: () -> Unit
+) {
+    val isPrivate = visibility == "PRIVATE"
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDone) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardWhite, 24.dp, bordered = true)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(AmberSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (isPrivate) "🔒" else "✨", fontSize = 28.sp)
+            }
+            Gap(14)
+            Heading(if (isPrivate) "Saved to Vault!" else "Published to Community!", 20.sp)
+            Gap(6)
+            MutedText(
+                if (isPrivate) "Your work has been saved privately to your Vault."
+                else "Your work is now live on the community feed!",
+                13.sp
+            )
+            Gap(20)
+            AmberButton("View work", onClick = onViewWork)
+            Gap(8)
+            OutlineButton("Done", onClick = onDone)
+        }
+    }
+}
+
+@Composable
+fun ConfirmationDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Confirm",
+    cancelLabel: String = "Cancel",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .panel(CardWhite, 24.dp, bordered = true)
+                .padding(20.dp)
+        ) {
+            Heading(title, 20.sp)
+            Gap(6)
+            MutedText(message, 13.sp)
+            Gap(20)
+            AmberButton(confirmLabel, onClick = onConfirm)
+            Gap(8)
+            OutlineButton(cancelLabel, onClick = onDismiss)
+        }
+    }
+}

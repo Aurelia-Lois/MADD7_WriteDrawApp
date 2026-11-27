@@ -1,96 +1,396 @@
 package com.example.madd7_writedrawapp.ui.theme
 
-
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.madd7_writedrawapp.*
+import com.example.madd7_writedrawapp.Amber
+import com.example.madd7_writedrawapp.AmberSoft
+import com.example.madd7_writedrawapp.CardDark
+import com.example.madd7_writedrawapp.CardWhite
+import com.example.madd7_writedrawapp.ChipBg
+import com.example.madd7_writedrawapp.Ink
+import com.example.madd7_writedrawapp.Muted
+import com.example.madd7_writedrawapp.StrokeC
+import kotlinx.coroutines.delay
+import java.util.UUID
 
-/** Write / Draw screen. onSave returns true when the entry was accepted (then the box is cleared). */
 @Composable
 fun WriteScreen(
-    mode: String = "Write",
-    prompt: String = Sample.DAILY_PROMPT,
-    onBack: () -> Unit = {},
-    onSave: (String) -> Boolean = { false },
-    onShare: (String) -> Unit = {}
+    draftId: String? = null,
+    initialPrompt: String = Sample.DAILY_PROMPT,
+    viewModel: AppViewModel,
+    onBack: () -> Unit = {}
 ) {
-    var entry by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val drafts by viewModel.drafts.collectAsState()
+    val existingDraft = remember(draftId) { drafts.find { it.id == draftId } }
+
+    var draftKey by remember { mutableStateOf(existingDraft?.id ?: UUID.randomUUID().toString()) }
+    var promptTitle by remember { mutableStateOf(existingDraft?.promptTitle ?: initialPrompt) }
+    var title by remember { mutableStateOf(existingDraft?.title ?: "") }
+    var description by remember { mutableStateOf(existingDraft?.description ?: "") }
+    var body by remember { mutableStateOf(existingDraft?.body ?: "") }
+    var attachments by remember { mutableStateOf(existingDraft?.attachments ?: emptyList()) }
+
+    // Timer State (30 minutes initial default)
+    var remainingSeconds by remember { mutableIntStateOf(1800) }
+    var isTimerRunning by remember { mutableStateOf(false) }
+    var timerFinishedAlertShown by remember { mutableStateOf(false) }
+
+    // Modals state
+    var showUnsavedDialog by remember { mutableStateOf(false) }
+    var showVisibilityDialog by remember { mutableStateOf(false) }
+    var savedWorkVisibility by remember { mutableStateOf<String?>(null) }
+    var createdWorkId by remember { mutableStateOf<String?>(null) }
+    var lastSavedState by remember { mutableStateOf("$title|$description|$body|${attachments.size}") }
+    var isAutoSaved by remember { mutableStateOf(true) }
+
+    val wordCount = remember(body) {
+        if (body.isBlank()) 0 else body.trim().split("\\s+".toRegex()).filter { it.isNotEmpty() }.size
+    }
+
+    val charCount = body.length
+
+    // Timer countdown effect
+    LaunchedEffect(isTimerRunning, remainingSeconds) {
+        if (isTimerRunning && remainingSeconds > 0) {
+            delay(1000L)
+            remainingSeconds -= 1
+            if (remainingSeconds == 0 && !timerFinishedAlertShown) {
+                isTimerRunning = false
+                timerFinishedAlertShown = true
+                Toast.makeText(context, "⏰ Time's up! Practice goal reached.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // Auto-save effect
+    LaunchedEffect(title, description, body, attachments) {
+        val currentState = "$title|$description|$body|${attachments.size}"
+        if (currentState != lastSavedState) {
+            isAutoSaved = false
+            delay(5000L) // Auto-save after 5 seconds of inactivity
+            viewModel.saveDraft(
+                DraftItem(
+                    id = draftKey,
+                    promptTitle = promptTitle,
+                    promptCategory = "Writing",
+                    title = title,
+                    description = description,
+                    body = body,
+                    attachments = attachments,
+                    durationMinutes = 30,
+                    elapsedSeconds = 1800 - remainingSeconds
+                )
+            )
+            lastSavedState = currentState
+            isAutoSaved = true
+        }
+    }
+
+    // Attachment Picker
+    val attachmentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            var fileName = "attachment"
+            var fileSize = 0L
+            val mimeType = context.contentResolver.getType(uri) ?: ""
+
+            // Validate MIME type
+            if (!mimeType.contains("image/jpeg") && !mimeType.contains("image/png") && !mimeType.contains("pdf")) {
+                Toast.makeText(context, "Please select a JPG, PNG, or PDF file.", Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
+
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) fileName = cursor.getString(nameIdx)
+                    if (sizeIdx >= 0) fileSize = cursor.getLong(sizeIdx)
+                }
+            }
+
+            // Validate file size (10 MB = 10 * 1024 * 1024 bytes)
+            if (fileSize > 10 * 1024 * 1024) {
+                Toast.makeText(context, "File size exceeds 10 MB limit.", Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
+
+            val prefix = if (mimeType.contains("pdf")) "📄 " else "🖼️ "
+            attachments = attachments + "$prefix$fileName"
+        }
+    }
+
+    val minutes = remainingSeconds / 60
+    val seconds = remainingSeconds % 60
+    val timeFormatted = String.format("%02d:%02d", minutes, seconds)
+
+    fun handleBack() {
+        val currentState = "$title|$description|$body|${attachments.size}"
+        if (currentState != lastSavedState) {
+            showUnsavedDialog = true
+        } else {
+            onBack()
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        // Top Navigation Header
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton("←", onBack)
+            CircleIconButton("←", onClick = { handleBack() })
             Text(
-                mode, Modifier.weight(1f),
+                "Writing Workspace", Modifier.weight(1f),
                 color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
             )
-            Spacer(Modifier.width(40.dp))
+            // Timer Display
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isTimerRunning) AmberSoft else ChipBg)
+                    .clickable { isTimerRunning = !isTimerRunning }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isTimerRunning) "⏸" else "▶", fontSize = 12.sp)
+                    Spacer(Modifier.width(4.dp))
+                    Text(timeFormatted, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
+            }
         }
-        Gap(16)
 
-        Column(Modifier.fillMaxWidth().panel(CardDark).padding(16.dp)) {
-            LinkText("TODAY’S PROMPT", 10.sp, color = Muted)
-            Gap(4)
-            Heading(prompt, 20.sp)
+        Gap(12)
+
+        // Prompt Bar
+        Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
+            LinkText("TODAY'S PROMPT", 10.sp, color = Muted)
+            Gap(2)
+            Heading(promptTitle, 16.sp)
         }
-        Gap(14)
 
+        Gap(12)
+
+        // Title Input
         TextField(
-            value = entry,
-            onValueChange = { entry = it },
-            modifier = Modifier
+            value = title,
+            onValueChange = { title = it },
+            placeholder = { Text("Title of your piece…", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = transparentFieldColors()
+        )
+
+        // Optional Description Input
+        TextField(
+            value = description,
+            onValueChange = { description = it },
+            placeholder = { Text("Short description or reflection (optional)", fontSize = 13.sp, color = Muted) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = transparentFieldColors()
+        )
+
+        Gap(8)
+
+        // Body Text Area
+        Box(
+            Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .border(1.dp, StrokeC, RoundedCornerShape(16.dp)),
-            shape = RoundedCornerShape(16.dp),
-            placeholder = {
-                Text(
-                    if (mode == "Draw") "Describe the drawing you’re making…"
-                    else "Start here — let the words out…",
-                    color = Muted
-                )
-            },
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = CardWhite,
-                unfocusedContainerColor = CardWhite,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedTextColor = Ink,
-                unfocusedTextColor = Ink,
-                cursorColor = Amber
+                .panel(CardWhite, 16.dp, bordered = true)
+                .padding(8.dp)
+        ) {
+            TextField(
+                value = body,
+                onValueChange = { body = it },
+                placeholder = { Text("Start here — let the words out…", color = Muted, fontSize = 15.sp) },
+                modifier = Modifier.fillMaxSize(),
+                colors = transparentFieldColors()
             )
-        )
-        Gap(14)
-        AmberButton("Save entry", { if (onSave(entry)) entry = "" })
-        Gap(8)
-        OutlineButton("Share", { onShare(entry) })
-    }
-}
+        }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF8F6F0, widthDp = 390, heightDp = 844)
-@Composable
-private fun WritePreview() {
-    MADD7_WriteDrawAppTheme { WriteScreen() }
+        Gap(8)
+
+        // Counter & Auto-save Status Bar
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MutedText("$wordCount words  ·  $charCount characters", 12.sp)
+            Spacer(Modifier.weight(1f))
+            MutedText(
+                if (isAutoSaved) "✓ Saved as draft" else "Unsaved changes…",
+                12.sp
+            )
+        }
+
+        // Attachments List
+        if (attachments.isNotEmpty()) {
+            Gap(8)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                attachments.forEachIndexed { idx, name ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .panel(ChipBg, 12.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(name, fontSize = 12.sp, color = Ink, modifier = Modifier.weight(1f))
+                        Text(
+                            "❌",
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable {
+                                attachments = attachments.filterIndexed { i, _ -> i != idx }
+                            }.padding(4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Gap(12)
+
+        // Controls Row
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Add Attachment Button
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(CardWhite)
+                    .border(1.5.dp, Ink, CircleShape)
+                    .clickable { attachmentPicker.launch("*/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("📎", fontSize = 20.sp)
+            }
+
+            // Save Draft Action
+            OutlineButton(
+                text = "Save draft",
+                onClick = {
+                    viewModel.saveDraft(
+                        DraftItem(
+                            id = draftKey,
+                            promptTitle = promptTitle,
+                            promptCategory = "Writing",
+                            title = title,
+                            description = description,
+                            body = body,
+                            attachments = attachments,
+                            durationMinutes = 30,
+                            elapsedSeconds = 1800 - remainingSeconds
+                        )
+                    )
+                    lastSavedState = "$title|$description|$body|${attachments.size}"
+                    isAutoSaved = true
+                    Toast.makeText(context, "Draft saved!", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.weight(1f)
+            )
+
+            // Submit / Publish Action
+            AmberButton(
+                text = "Submit work ↗",
+                onClick = { showVisibilityDialog = true },
+                modifier = Modifier.weight(1.2f)
+            )
+        }
+    }
+
+    // Modal Dialogs
+    if (showUnsavedDialog) {
+        ConfirmationDialog(
+            title = "Discard unsaved changes?",
+            message = "You have unsaved edits in this workspace. Are you sure you want to leave?",
+            confirmLabel = "Discard & Leave",
+            cancelLabel = "Keep Editing",
+            onConfirm = {
+                showUnsavedDialog = false
+                onBack()
+            },
+            onDismiss = { showUnsavedDialog = false }
+        )
+    }
+
+    val prefs by viewModel.userPreferences.collectAsState()
+
+    if (showVisibilityDialog) {
+        SaveVisibilityDialog(
+            initialVisibility = prefs.defaultVisibility,
+            onConfirm = { visibility ->
+                showVisibilityDialog = false
+                val newWork = viewModel.submitWork(
+                    title = title.ifBlank { "Untitled Writing" },
+                    body = body,
+                    drawingData = null,
+                    promptTitle = promptTitle,
+                    promptCategory = "Writing",
+                    visibility = visibility,
+                    attachments = attachments
+                )
+                // Remove draft if saved as work
+                viewModel.deleteDraft(draftKey)
+                createdWorkId = newWork.id
+                savedWorkVisibility = visibility
+            },
+            onDismiss = { showVisibilityDialog = false }
+        )
+    }
+
+    savedWorkVisibility?.let { visibility ->
+        SuccessConfirmationModal(
+            visibility = visibility,
+            onViewWork = {
+                val workId = createdWorkId ?: ""
+                savedWorkVisibility = null
+                viewModel.navigateTo(Screen.WorkDetail(workId))
+            },
+            onDone = {
+                savedWorkVisibility = null
+                viewModel.selectTab(0)
+            }
+        )
+    }
 }

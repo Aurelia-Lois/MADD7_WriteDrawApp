@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,16 +40,64 @@ import com.example.madd7_writedrawapp.*
 
 @Composable
 fun PromptsScreen(
+    viewModel: AppViewModel? = null,
     onSearch: (String) -> Unit = {},
     onChip: (String) -> Unit = {},
     onFilter: (String) -> Unit = {},
     onSavedLink: () -> Unit = {},
     onStartPrompt: () -> Unit = {},
-    onViewPrompt: (mode: String, prompt: String) -> Unit = { _, _ -> },
-    onToggleSave: (prompt: String, saved: Boolean) -> Unit = { _, _ -> }
+    onViewPrompt: (mode: String, promptId: String) -> Unit = { _, _ -> },
+    onToggleSave: (promptId: String, saved: Boolean) -> Unit = { _, _ -> }
 ) {
     val focus = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var selectedTimeFilter by remember { mutableStateOf("Any time") }
+    var selectedLevelFilter by remember { mutableStateOf("Any level") }
+    var onlySavedFilter by remember { mutableStateOf(false) }
+
+    val defaultPrompts = remember {
+        listOf(
+            Prompt("prompt_daily", Sample.DAILY_PROMPT, "Writing", 30, "Beginner", "Writing guide...", false, 123),
+            Prompt("prompt_quiet", "Draw the quiet in an ordinary object", "Drawing", 20, "Beginner", "Drawing guide...", true, 84),
+            Prompt("prompt_letter", "A letter to your future self", "Writing", 15, "Intermediate", "Letter guide...", false, 42),
+            Prompt("prompt_window", "Capture the light coming through a window", "Drawing", 30, "Beginner", "Light guide...", false, 95),
+            Prompt("prompt_sound", "Describe a sound from your childhood", "Writing", 10, "Beginner", "Sound guide...", true, 67)
+        )
+    }
+
+    val promptsList = if (viewModel != null) {
+        val stateList by viewModel.prompts.collectAsState()
+        stateList
+    } else {
+        defaultPrompts
+    }
+
+    val savedCount = promptsList.count { it.isSaved }
+
+    val filteredPrompts = promptsList.filter { prompt ->
+        val matchesQuery = query.isBlank() ||
+                prompt.title.contains(query, ignoreCase = true) ||
+                prompt.instructions.contains(query, ignoreCase = true)
+
+        val matchesCategory = selectedCategory == "All" || prompt.category.equals(selectedCategory, ignoreCase = true)
+
+        val matchesTime = when (selectedTimeFilter) {
+            "≤ 15 MIN" -> prompt.durationMinutes <= 15
+            "30 MIN" -> prompt.durationMinutes >= 30
+            else -> true
+        }
+
+        val matchesLevel = when (selectedLevelFilter) {
+            "Beginner" -> prompt.difficulty.equals("Beginner", ignoreCase = true)
+            "Intermediate" -> prompt.difficulty.equals("Intermediate", ignoreCase = true)
+            else -> true
+        }
+
+        val matchesSaved = !onlySavedFilter || prompt.isSaved
+
+        matchesQuery && matchesCategory && matchesTime && matchesLevel && matchesSaved
+    }
 
     Column(
         Modifier
@@ -64,7 +114,7 @@ fun PromptsScreen(
         }
         Gap(16)
 
-        // search box
+        // Search box
         Row(
             Modifier
                 .fillMaxWidth()
@@ -85,75 +135,145 @@ fun PromptsScreen(
             )
         }
         Gap(14)
-        ChipRow(onChip)
+        ChipRow { category ->
+            selectedCategory = category
+            onChip(category)
+        }
         Gap(12)
 
-        // filters
+        // Filters row
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillChip("⌄  Any time", false) { onFilter("Any time") }
-            PillChip("⌄  Any level", false) { onFilter("Any level") }
-            LinkText("🔖 Saved · 8", modifier = Modifier.clickable(onClick = onSavedLink).padding(6.dp))
+            PillChip(
+                if (selectedTimeFilter == "Any time") "⌄ Any time" else selectedTimeFilter,
+                selectedTimeFilter != "Any time"
+            ) {
+                selectedTimeFilter = when (selectedTimeFilter) {
+                    "Any time" -> "≤ 15 MIN"
+                    "≤ 15 MIN" -> "30 MIN"
+                    else -> "Any time"
+                }
+                onFilter(selectedTimeFilter)
+            }
+
+            PillChip(
+                if (selectedLevelFilter == "Any level") "⌄ Any level" else selectedLevelFilter,
+                selectedLevelFilter != "Any level"
+            ) {
+                selectedLevelFilter = when (selectedLevelFilter) {
+                    "Any level" -> "Beginner"
+                    "Beginner" -> "Intermediate"
+                    else -> "Any level"
+                }
+                onFilter(selectedLevelFilter)
+            }
+
+            LinkText(
+                "🔖 Saved · $savedCount",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (onlySavedFilter) AmberSoft else ChipBg)
+                    .clickable {
+                        onlySavedFilter = !onlySavedFilter
+                        onSavedLink()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                color = if (onlySavedFilter) Ink else Muted
+            )
         }
         Gap(16)
 
-        // featured prompt
-        Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(110.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BannerBrush)
-            )
-            Gap(12)
-            LinkText("THE DAILY PRACTICE", 10.sp, color = Muted)
-            Gap(4)
-            Heading(Sample.DAILY_PROMPT, 22.sp)
-            Gap(6)
-            MutedText("Writing  ·  30 MIN  ·  Beginner  ·  123 active entries", 12.sp)
-            Gap(14)
-            AmberButton("Start prompt ↗", onStartPrompt)
+        // Featured Daily Prompt
+        if (!onlySavedFilter && query.isBlank() && selectedCategory == "All") {
+            Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(110.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BannerBrush)
+                )
+                Gap(12)
+                LinkText("THE DAILY PRACTICE", 10.sp, color = Muted)
+                Gap(4)
+                Heading(Sample.DAILY_PROMPT, 22.sp)
+                Gap(6)
+                MutedText("Writing  ·  30 MIN  ·  Beginner  ·  123 active entries", 12.sp)
+                Gap(14)
+                AmberButton("Start prompt ↗", onStartPrompt)
+            }
+            Gap(22)
         }
 
-        Gap(22)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Heading("A little inspiration", 18.sp, Modifier.weight(1f))
-            MutedText("32 prompts", 12.sp)
+            MutedText("${filteredPrompts.size} prompts", 12.sp)
         }
         Gap(10)
-        PromptItem(
-            "Draw the quiet in an ordinary object", "Drawing  ·  20 MIN  ·  Beginner",
-            initiallySaved = true,
-            onView = { onViewPrompt("Draw", "Draw the quiet in an ordinary object") },
-            onToggle = { onToggleSave("Draw the quiet in an ordinary object", it) }
-        )
-        Gap(10)
-        PromptItem(
-            "A letter to your future self", "Writing  ·  15 MIN  ·  Intermediate",
-            initiallySaved = false,
-            onView = { onViewPrompt("Write", "A letter to your future self") },
-            onToggle = { onToggleSave("A letter to your future self", it) }
-        )
+
+        if (filteredPrompts.isEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(CardWhite, 20.dp, bordered = true)
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("🔍", fontSize = 32.sp)
+                Gap(10)
+                Heading("No prompts found", 18.sp)
+                Gap(4)
+                MutedText(
+                    "Try adjusting your search terms or filters to find more inspiration.",
+                    13.sp
+                )
+                Gap(14)
+                OutlineButton(
+                    text = "Clear filters",
+                    onClick = {
+                        query = ""
+                        selectedCategory = "All"
+                        selectedTimeFilter = "Any time"
+                        selectedLevelFilter = "Any level"
+                        onlySavedFilter = false
+                    }
+                )
+            }
+        } else {
+            filteredPrompts.forEach { prompt ->
+                PromptItem(
+                    prompt = prompt,
+                    onView = { onViewPrompt(prompt.category, prompt.id) },
+                    onToggle = { isSaved ->
+                        if (viewModel != null) {
+                            viewModel.toggleSavePrompt(prompt.id)
+                        } else {
+                            onToggleSave(prompt.id, isSaved)
+                        }
+                    }
+                )
+                Gap(10)
+            }
+        }
     }
 }
 
 @Composable
 private fun PromptItem(
-    title: String,
-    meta: String,
-    initiallySaved: Boolean,
+    prompt: Prompt,
     onView: () -> Unit,
     onToggle: (Boolean) -> Unit
 ) {
-    var saved by remember { mutableStateOf(initiallySaved) }
     Row(
-        Modifier.fillMaxWidth().panel(CardWhite, 20.dp, bordered = true).padding(16.dp),
+        Modifier
+            .fillMaxWidth()
+            .panel(CardWhite, 20.dp, bordered = true)
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Heading(title, 16.sp)
+            Heading(prompt.title, 16.sp)
             Gap(4)
-            MutedText(meta, 12.sp)
+            MutedText("${prompt.category}  ·  ${prompt.durationMinutes} MIN  ·  ${prompt.difficulty}", 12.sp)
             Gap(6)
             LinkText("View prompt →", modifier = Modifier.clickable(onClick = onView))
         }
@@ -161,12 +281,9 @@ private fun PromptItem(
             Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (saved) AmberSoft else Bg)
-                .border(1.dp, if (saved) AmberSoft else StrokeC, RoundedCornerShape(14.dp))
-                .clickable {
-                    saved = !saved
-                    onToggle(saved)
-                },
+                .background(if (prompt.isSaved) AmberSoft else Bg)
+                .border(1.dp, if (prompt.isSaved) AmberSoft else StrokeC, RoundedCornerShape(14.dp))
+                .clickable { onToggle(!prompt.isSaved) },
             contentAlignment = Alignment.Center
         ) { Text("🔖", fontSize = 20.sp) }
     }
