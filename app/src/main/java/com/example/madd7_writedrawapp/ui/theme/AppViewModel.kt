@@ -1,6 +1,7 @@
 package com.example.madd7_writedrawapp.ui.theme
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,8 +11,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class AppViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = AppRepository(application)
+class AppViewModel(application: Application, context: Context = application) : AndroidViewModel(application) {
+    private val repository = AppRepository(context)
 
     private val _userPreferences = MutableStateFlow(repository.loadPreferences())
     val userPreferences: StateFlow<UserPreferences> = _userPreferences.asStateFlow()

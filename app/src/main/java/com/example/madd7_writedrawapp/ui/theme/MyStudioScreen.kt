@@ -48,7 +48,7 @@ import com.example.madd7_writedrawapp.WriteDrawTheme
 @Composable
 fun MyStudioScreen(
     initialTab: Int = 0,
-    viewModel: AppViewModel,
+    viewModel: AppViewModel? = null,
     onBack: () -> Unit = {},
     onSettings: () -> Unit = {},
     onResumeDraft: (DraftItem) -> Unit = {},
@@ -57,8 +57,50 @@ fun MyStudioScreen(
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(initialTab) }
 
-    val drafts by viewModel.drafts.collectAsState()
-    val works by viewModel.works.collectAsState()
+    val defaultDrafts = listOf(
+        DraftItem(
+            id = "draft_sample_1",
+            promptTitle = "Draw the quiet in an ordinary object",
+            promptCategory = "Drawing",
+            title = "Morning Coffee Sketch",
+            description = "Quick observational drawing of my favorite mug.",
+            body = "",
+            drawingData = null,
+            durationMinutes = 20,
+            elapsedSeconds = 180,
+            updatedAt = "Today, 09:30 AM"
+        )
+    )
+    val defaultWorks = listOf(
+        WorkItem(
+            id = "work_maya",
+            author = "@joy",
+            authorAvatarLetter = "J",
+            title = Sample.maya.title,
+            body = Sample.maya.body,
+            promptTitle = Sample.DAILY_PROMPT,
+            promptCategory = "Writing",
+            timestamp = "October 14",
+            visibility = "PUBLIC",
+            ratingSum = 43,
+            ratingCount = 10,
+            userRating = 0
+        )
+    )
+
+    val drafts = if (viewModel != null) {
+        val list by viewModel.drafts.collectAsState()
+        list
+    } else {
+        defaultDrafts
+    }
+
+    val works = if (viewModel != null) {
+        val list by viewModel.works.collectAsState()
+        list
+    } else {
+        defaultWorks
+    }
 
     val myWorks = works.filter { it.author == "@joy" }
     val privateVaultWorks = myWorks.filter { it.visibility == "PRIVATE" }
@@ -218,7 +260,7 @@ fun MyStudioScreen(
                             work = work,
                             onViewWork = onViewWork,
                             onChangeVis = {
-                                viewModel.updateWorkVisibility(work.id, "PUBLIC")
+                                viewModel?.updateWorkVisibility(work.id, "PUBLIC")
                                 Toast.makeText(context, "Moved to Public Feed", Toast.LENGTH_SHORT).show()
                             },
                             onDelete = { workToDelete = work }
@@ -237,7 +279,7 @@ fun MyStudioScreen(
                             work = work,
                             onViewWork = onViewWork,
                             onChangeVis = {
-                                viewModel.updateWorkVisibility(work.id, "PRIVATE")
+                                viewModel?.updateWorkVisibility(work.id, "PRIVATE")
                                 Toast.makeText(context, "Moved to Private Vault", Toast.LENGTH_SHORT).show()
                             },
                             onDelete = { workToDelete = work }
@@ -256,7 +298,7 @@ fun MyStudioScreen(
             message = "Are you sure you want to remove this draft? This cannot be undone.",
             confirmLabel = "Delete Draft",
             onConfirm = {
-                viewModel.deleteDraft(draft.id)
+                viewModel?.deleteDraft(draft.id)
                 draftToDelete = null
                 Toast.makeText(context, "Draft deleted", Toast.LENGTH_SHORT).show()
             },
@@ -271,7 +313,7 @@ fun MyStudioScreen(
             message = "Are you sure you want to permanently delete '${work.title}'?",
             confirmLabel = "Delete Work",
             onConfirm = {
-                viewModel.deleteWork(work.id)
+                viewModel?.deleteWork(work.id)
                 workToDelete = null
                 Toast.makeText(context, "Work deleted", Toast.LENGTH_SHORT).show()
             },
@@ -351,6 +393,6 @@ private fun EmptyStudioCard(icon: String, title: String, subtitle: String) {
 @Composable
 private fun MyStudioPreview() {
     WriteDrawTheme {
-        Box(Modifier.fillMaxSize())
+        MyStudioScreen()
     }
 }

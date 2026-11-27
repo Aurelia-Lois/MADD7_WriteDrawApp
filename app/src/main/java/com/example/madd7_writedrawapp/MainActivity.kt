@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
 fun AppRoot() {
     val context = LocalContext.current
     val viewModel: AppViewModel = remember {
-        AppViewModel(context.applicationContext as Application)
+        val app = (context.applicationContext as? Application) ?: Application()
+        AppViewModel(app, context)
     }
 
     val navStack by viewModel.navStack.collectAsState()

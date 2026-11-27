@@ -48,6 +48,7 @@ import com.example.madd7_writedrawapp.Amber
 import com.example.madd7_writedrawapp.AmberSoft
 import com.example.madd7_writedrawapp.CardDark
 import com.example.madd7_writedrawapp.CardWhite
+import com.example.madd7_writedrawapp.WriteDrawTheme
 import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
 import com.example.madd7_writedrawapp.Muted
@@ -59,11 +60,16 @@ import java.util.UUID
 fun WriteScreen(
     draftId: String? = null,
     initialPrompt: String = Sample.DAILY_PROMPT,
-    viewModel: AppViewModel,
+    viewModel: AppViewModel? = null,
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val drafts by viewModel.drafts.collectAsState()
+    val drafts = if (viewModel != null) {
+        val d by viewModel.drafts.collectAsState()
+        d
+    } else {
+        emptyList()
+    }
     val existingDraft = remember(draftId) { drafts.find { it.id == draftId } }
 
     var draftKey by remember { mutableStateOf(existingDraft?.id ?: UUID.randomUUID().toString()) }
@@ -111,7 +117,7 @@ fun WriteScreen(
         if (currentState != lastSavedState) {
             isAutoSaved = false
             delay(5000L) // Auto-save after 5 seconds of inactivity
-            viewModel.saveDraft(
+            viewModel?.saveDraft(
                 DraftItem(
                     id = draftKey,
                     promptTitle = promptTitle,
@@ -310,7 +316,7 @@ fun WriteScreen(
             OutlineButton(
                 text = "Save draft",
                 onClick = {
-                    viewModel.saveDraft(
+                    viewModel?.saveDraft(
                         DraftItem(
                             id = draftKey,
                             promptTitle = promptTitle,
@@ -354,14 +360,19 @@ fun WriteScreen(
         )
     }
 
-    val prefs by viewModel.userPreferences.collectAsState()
+    val prefs = if (viewModel != null) {
+        val p by viewModel.userPreferences.collectAsState()
+        p
+    } else {
+        UserPreferences()
+    }
 
     if (showVisibilityDialog) {
         SaveVisibilityDialog(
             initialVisibility = prefs.defaultVisibility,
             onConfirm = { visibility ->
                 showVisibilityDialog = false
-                val newWork = viewModel.submitWork(
+                val newWork = viewModel?.submitWork(
                     title = title.ifBlank { "Untitled Writing" },
                     body = body,
                     drawingData = null,
@@ -369,9 +380,16 @@ fun WriteScreen(
                     promptCategory = "Writing",
                     visibility = visibility,
                     attachments = attachments
+                ) ?: WorkItem(
+                    id = "work_temp",
+                    author = "@joy",
+                    title = title.ifBlank { "Untitled Writing" },
+                    body = body,
+                    timestamp = "Today",
+                    visibility = visibility
                 )
                 // Remove draft if saved as work
-                viewModel.deleteDraft(draftKey)
+                viewModel?.deleteDraft(draftKey)
                 createdWorkId = newWork.id
                 savedWorkVisibility = visibility
             },
@@ -385,12 +403,18 @@ fun WriteScreen(
             onViewWork = {
                 val workId = createdWorkId ?: ""
                 savedWorkVisibility = null
-                viewModel.navigateTo(Screen.WorkDetail(workId))
+                viewModel?.navigateTo(Screen.WorkDetail(workId))
             },
             onDone = {
                 savedWorkVisibility = null
-                viewModel.selectTab(0)
+                viewModel?.selectTab(0)
             }
         )
     }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF8F6F0, widthDp = 390, heightDp = 844)
+@Composable
+private fun WritePreview() {
+    WriteDrawTheme { WriteScreen() }
 }

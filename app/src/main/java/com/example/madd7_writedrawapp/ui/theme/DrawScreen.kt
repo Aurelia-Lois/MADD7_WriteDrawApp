@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import com.example.madd7_writedrawapp.WriteDrawTheme
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,12 +81,22 @@ data class StrokeLine(
 fun DrawScreen(
     draftId: String? = null,
     initialPrompt: String = "Draw the quiet in an ordinary object",
-    viewModel: AppViewModel,
+    viewModel: AppViewModel? = null,
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val drafts by viewModel.drafts.collectAsState()
-    val prefs by viewModel.userPreferences.collectAsState()
+    val drafts = if (viewModel != null) {
+        val d by viewModel.drafts.collectAsState()
+        d
+    } else {
+        emptyList()
+    }
+    val prefs = if (viewModel != null) {
+        val p by viewModel.userPreferences.collectAsState()
+        p
+    } else {
+        UserPreferences()
+    }
     val existingDraft = remember(draftId) { drafts.find { it.id == draftId } }
 
     var draftKey by remember { mutableStateOf(existingDraft?.id ?: UUID.randomUUID().toString()) }
@@ -421,7 +433,7 @@ fun DrawScreen(
             OutlineButton(
                 text = "Save draft",
                 onClick = {
-                    viewModel.saveDraft(
+                    viewModel?.saveDraft(
                         DraftItem(
                             id = draftKey,
                             promptTitle = promptTitle,
@@ -469,7 +481,7 @@ fun DrawScreen(
             initialVisibility = prefs.defaultVisibility,
             onConfirm = { visibility ->
                 showVisibilityDialog = false
-                val newWork = viewModel.submitWork(
+                val newWork = viewModel?.submitWork(
                     title = title.ifBlank { "Untitled Artwork" },
                     body = description.ifBlank { "Drawing practice item." },
                     drawingData = serializeDrawingData(),
@@ -477,8 +489,15 @@ fun DrawScreen(
                     promptCategory = "Drawing",
                     visibility = visibility,
                     attachments = emptyList()
+                ) ?: WorkItem(
+                    id = "work_temp",
+                    author = "@joy",
+                    title = title.ifBlank { "Untitled Artwork" },
+                    body = description.ifBlank { "Drawing practice item." },
+                    timestamp = "Today",
+                    visibility = visibility
                 )
-                viewModel.deleteDraft(draftKey)
+                viewModel?.deleteDraft(draftKey)
                 createdWorkId = newWork.id
                 savedWorkVisibility = visibility
             },
@@ -492,12 +511,18 @@ fun DrawScreen(
             onViewWork = {
                 val workId = createdWorkId ?: ""
                 savedWorkVisibility = null
-                viewModel.navigateTo(Screen.WorkDetail(workId))
+                viewModel?.navigateTo(Screen.WorkDetail(workId))
             },
             onDone = {
                 savedWorkVisibility = null
-                viewModel.selectTab(0)
+                viewModel?.selectTab(0)
             }
         )
     }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF8F6F0, widthDp = 390, heightDp = 844)
+@Composable
+private fun DrawPreview() {
+    WriteDrawTheme { DrawScreen() }
 }

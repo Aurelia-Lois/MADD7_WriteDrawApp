@@ -43,11 +43,17 @@ import com.example.madd7_writedrawapp.WriteDrawTheme
 
 @Composable
 fun SettingsScreen(
-    viewModel: AppViewModel,
+    viewModel: AppViewModel? = null,
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val prefs by viewModel.userPreferences.collectAsState()
+    val defaultPrefs = UserPreferences()
+    val prefs = if (viewModel != null) {
+        val p by viewModel.userPreferences.collectAsState()
+        p
+    } else {
+        defaultPrefs
+    }
 
     val timeOptions = listOf("08:00 AM", "12:30 PM", "08:00 PM", "09:30 PM")
 
@@ -86,7 +92,7 @@ fun SettingsScreen(
                 Switch(
                     checked = prefs.reminderEnabled,
                     onCheckedChange = {
-                        viewModel.updatePreferences(prefs.copy(reminderEnabled = it))
+                        viewModel?.updatePreferences(prefs.copy(reminderEnabled = it))
                     },
                     colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Amber)
                 )
@@ -105,7 +111,7 @@ fun SettingsScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (selected) Ink else ChipBg)
                                 .clickable {
-                                    viewModel.updatePreferences(prefs.copy(reminderTime = time))
+                                    viewModel?.updatePreferences(prefs.copy(reminderTime = time))
                                 }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
@@ -147,7 +153,7 @@ fun SettingsScreen(
                             .background(if (selected) AmberSoft else ChipBg)
                             .border(1.dp, if (selected) Amber else StrokeC, RoundedCornerShape(14.dp))
                             .clickable {
-                                viewModel.updatePreferences(prefs.copy(defaultVisibility = visKey))
+                                viewModel?.updatePreferences(prefs.copy(defaultVisibility = visKey))
                             }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
@@ -183,7 +189,7 @@ fun SettingsScreen(
                 Switch(
                     checked = prefs.highContrast,
                     onCheckedChange = {
-                        viewModel.updatePreferences(prefs.copy(highContrast = it))
+                        viewModel?.updatePreferences(prefs.copy(highContrast = it))
                     },
                     colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Amber)
                 )
@@ -199,7 +205,7 @@ fun SettingsScreen(
                 Switch(
                     checked = prefs.reducedMotion,
                     onCheckedChange = {
-                        viewModel.updatePreferences(prefs.copy(reducedMotion = it))
+                        viewModel?.updatePreferences(prefs.copy(reducedMotion = it))
                     },
                     colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Amber)
                 )
@@ -233,6 +239,6 @@ fun SettingsScreen(
 @Composable
 private fun SettingsPreview() {
     WriteDrawTheme {
-        Box(Modifier.fillMaxSize())
+        SettingsScreen()
     }
 }

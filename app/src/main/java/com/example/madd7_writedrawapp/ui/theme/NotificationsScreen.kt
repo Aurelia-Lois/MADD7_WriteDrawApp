@@ -35,11 +35,27 @@ import com.example.madd7_writedrawapp.WriteDrawTheme
 
 @Composable
 fun NotificationsScreen(
-    viewModel: AppViewModel,
+    viewModel: AppViewModel? = null,
     onBack: () -> Unit = {},
     onItemClick: (NotificationItem) -> Unit = {}
 ) {
-    val notifications by viewModel.notifications.collectAsState()
+    val defaultNotifications = listOf(
+        NotificationItem(
+            id = "notif_1",
+            title = "7-Day Streak Achieved!",
+            subtitle = "You're showing up for yourself. Keep going!",
+            timestamp = "2h ago",
+            type = "STREAK",
+            isRead = false,
+            targetScreen = "STREAK"
+        )
+    )
+    val notifications = if (viewModel != null) {
+        val list by viewModel.notifications.collectAsState()
+        list
+    } else {
+        defaultNotifications
+    }
     val unreadCount = notifications.count { !it.isRead }
 
     Column(
@@ -59,7 +75,7 @@ fun NotificationsScreen(
                 LinkText(
                     "Mark all read",
                     12.sp,
-                    modifier = Modifier.clickable { viewModel.markAllNotificationsRead() }
+                    modifier = Modifier.clickable { viewModel?.markAllNotificationsRead() }
                 )
             } else {
                 Spacer(Modifier.width(40.dp))
@@ -96,7 +112,7 @@ fun NotificationsScreen(
                         .fillMaxWidth()
                         .panel(if (!item.isRead) AmberSoft else CardWhite, 16.dp, bordered = true)
                         .clickable {
-                            viewModel.markNotificationRead(item.id)
+                            viewModel?.markNotificationRead(item.id)
                             onItemClick(item)
                         }
                         .padding(14.dp),
@@ -143,6 +159,6 @@ fun NotificationsScreen(
 @Composable
 private fun NotificationsPreview() {
     WriteDrawTheme {
-        Box(Modifier.fillMaxSize())
+        NotificationsScreen()
     }
 }
