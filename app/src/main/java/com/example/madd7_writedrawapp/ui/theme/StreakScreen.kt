@@ -56,17 +56,20 @@ fun StreakScreen(
         emptyList()
     }
 
-    val totalCompletedWorks = remember(worksList) {
-        // Base count + newly completed works by current user (@joy)
-        24 + worksList.count { it.author == "@joy" }
+    val currentUser = viewModel?.currentUser?.collectAsState()?.value
+    val userHandle = currentUser?.handle ?: "@creator"
+
+    val totalCompletedWorks = remember(worksList, userHandle) {
+        // Base count + newly completed works by current user
+        24 + worksList.count { it.author == userHandle || it.author == "@joy" }
     }
 
-    val totalPromptsCompleted = remember(worksList) {
-        55 + worksList.count { it.author == "@joy" && !it.promptTitle.isNullOrBlank() }
+    val totalPromptsCompleted = remember(worksList, userHandle) {
+        55 + worksList.count { (it.author == userHandle || it.author == "@joy") && !it.promptTitle.isNullOrBlank() }
     }
 
-    val totalPublicWorks = remember(worksList) {
-        16 + worksList.count { it.author == "@joy" && it.visibility == "PUBLIC" }
+    val totalPublicWorks = remember(worksList, userHandle) {
+        16 + worksList.count { (it.author == userHandle || it.author == "@joy") && it.visibility == "PUBLIC" }
     }
 
     Column(Modifier.fillMaxSize()) {

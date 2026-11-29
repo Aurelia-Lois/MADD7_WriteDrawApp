@@ -1,6 +1,5 @@
 package com.example.madd7_writedrawapp.ui.theme
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -214,23 +213,52 @@ fun SettingsScreen(
 
         Gap(16)
 
-        // Demo Account Banner
+        // Account & Profile Section
+        val currentUser = viewModel?.currentUser?.collectAsState()?.value
         Column(
             Modifier
                 .fillMaxWidth()
-                .panel(CardDark)
-                .padding(16.dp)
+                .panel(CardWhite, 20.dp, bordered = true)
+                .padding(18.dp)
         ) {
-            Heading("Account & Synchronization", 16.sp)
+            Heading("Account & Profile", 18.sp)
             Gap(4)
-            MutedText("Demo Mode Active: All data is stored locally on device. Remote cloud sync is disconnected.", 12.sp)
-            Gap(12)
-            OutlineButton(
-                text = "Reset Demo Data",
-                onClick = {
-                    Toast.makeText(context, "Demo data remains intact.", Toast.LENGTH_SHORT).show()
+            if (currentUser != null) {
+                MutedText("Logged in as ${currentUser.displayName} (${currentUser.handle})", 12.sp)
+                Gap(12)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Amber),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(currentUser.avatarLetter, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(currentUser.displayName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        MutedText("${currentUser.email}  •  ${currentUser.streakCount} Day Streak", 12.sp)
+                    }
                 }
-            )
+                Gap(16)
+                OutlineButton(
+                    text = "Sign Out",
+                    onClick = {
+                        viewModel?.logout()
+                    }
+                )
+            } else {
+                MutedText("Sign in to synchronize your writing & drawing drafts across devices.", 12.sp)
+                Gap(12)
+                AmberButton(
+                    text = "Sign In to Studio Account",
+                    onClick = {
+                        viewModel?.navigateTo(Screen.Login)
+                    }
+                )
+            }
         }
     }
 }

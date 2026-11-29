@@ -7,6 +7,12 @@ import org.json.JSONObject
 
 class AppRepository(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("writedraw_prefs", Context.MODE_PRIVATE)
+    val sessionManager = SessionManager(context)
+    val authApiService: AuthApiService = try {
+        FirebaseAuthApiService(sessionManager)
+    } catch (e: Throwable) {
+        MockAuthApiService(sessionManager)
+    }
 
     companion object {
         const val KEY_PREFS = "user_preferences"
@@ -399,4 +405,27 @@ class AppRepository(context: Context) {
         }
         prefs.edit().putString(KEY_NOTIFS, arr.toString()).apply()
     }
+
+    // Auth & Session
+    fun getSavedUser(): User? = sessionManager.getSavedUser()
+    fun isLoggedIn(): Boolean = sessionManager.isLoggedIn()
+
+    suspend fun login(email: String, password: String): AuthResult =
+        authApiService.login(email, password)
+
+    suspend fun register(email: String, password: String, handle: String, displayName: String): AuthResult =
+        authApiService.register(email, password, handle, displayName)
+
+    suspend fun signInWithGoogle(idToken: String): AuthResult =
+        authApiService.signInWithGoogle(idToken)
+
+    suspend fun sendPasswordResetEmail(email: String): AuthResult =
+        authApiService.sendPasswordResetEmail(email)
+
+    fun logout() {
+        sessionManager.clearSession()
+    }
+
+    suspend fun updateUserProfile(user: User): Boolean =
+        authApiService.updateUserProfile(user)
 }

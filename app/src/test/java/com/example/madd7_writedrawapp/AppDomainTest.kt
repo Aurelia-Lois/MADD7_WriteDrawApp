@@ -68,4 +68,25 @@ class AppDomainTest {
         val toggled = prompt.copy(isSaved = !prompt.isSaved)
         assertTrue(toggled.isSaved)
     }
+
+    @Test
+    fun userModel_avatarLetterExtraction() {
+        val user = com.example.madd7_writedrawapp.ui.theme.User(
+            id = "u1",
+            email = "maya@example.com",
+            handle = "@maya",
+            displayName = "Maya"
+        )
+        assertEquals("M", user.avatarLetter)
+        assertEquals("@maya", user.handle)
+    }
+
+    @Test
+    fun authState_sealedClassVariants() {
+        val user = com.example.madd7_writedrawapp.ui.theme.User("u1", "a@b.com", "@a", "A")
+        val loggedInState: com.example.madd7_writedrawapp.ui.theme.AuthState =
+            com.example.madd7_writedrawapp.ui.theme.AuthState.LoggedIn(user)
+        assertTrue(loggedInState is com.example.madd7_writedrawapp.ui.theme.AuthState.LoggedIn)
+        assertEquals(user, (loggedInState as com.example.madd7_writedrawapp.ui.theme.AuthState.LoggedIn).user)
+    }
 }

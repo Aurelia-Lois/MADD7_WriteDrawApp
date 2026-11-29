@@ -71,6 +71,9 @@ data class NotificationItem(
 )
 
 sealed class Screen {
+    object Login : Screen()
+    object Register : Screen()
+    object ForgotPassword : Screen()
     object Home : Screen()
     object Prompts : Screen()
     object Feed : Screen()

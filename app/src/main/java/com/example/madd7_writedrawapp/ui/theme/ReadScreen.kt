@@ -80,7 +80,9 @@ fun ReadScreen(
     }
 
     val work = worksList.find { it.id == workId } ?: defaultWork
-    val isOwner = work.author == "@joy"
+    val currentUser = viewModel?.currentUser?.collectAsState()?.value
+    val userHandle = currentUser?.handle ?: "@creator"
+    val isOwner = work.author == userHandle || work.author == "@joy"
 
     var selectedStars by remember(work.userRating) { mutableIntStateOf(work.userRating) }
     var showDeleteConfirm by remember { mutableStateOf(false) }

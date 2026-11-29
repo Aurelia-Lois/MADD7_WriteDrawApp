@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import com.example.madd7_writedrawapp.*
 
 @Composable
 fun HomeScreen(
+    viewModel: AppViewModel? = null,
     onBell: () -> Unit = {},
     onProfile: () -> Unit = {},
     onChip: (String) -> Unit = {},
@@ -43,6 +45,9 @@ fun HomeScreen(
     onRecentWork: () -> Unit = {}
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
+    val currentUser = viewModel?.currentUser?.collectAsState()?.value
+    val userName = currentUser?.displayName?.ifEmpty { "Creator" } ?: "Creator"
+    val avatarLetter = currentUser?.avatarLetter?.ifEmpty { "C" } ?: (userName.firstOrNull()?.uppercase() ?: "C")
 
     Column(
         Modifier
@@ -53,11 +58,11 @@ fun HomeScreen(
         // greeting row
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clickable(onClick = onProfile)) {
-                Avatar("J", Amber, 44.dp)
+                Avatar(avatarLetter, Amber, 44.dp)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).clickable(onClick = onProfile)) {
-                Heading("Good afternoon, Joy")
+                Heading("Good afternoon, $userName")
                 MutedText("October 15, 2026")
             }
             CircleIconButton("🔔", onBell)

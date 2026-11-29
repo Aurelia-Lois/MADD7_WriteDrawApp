@@ -56,7 +56,23 @@ fun AppRoot() {
     Column(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
         Box(Modifier.weight(1f)) {
             when (currentScreen) {
+                is Screen.Login -> LoginScreen(
+                    viewModel = viewModel,
+                    onNavigateToRegister = { viewModel.navigateTo(Screen.Register) },
+                    onNavigateToForgotPassword = { viewModel.navigateTo(Screen.ForgotPassword) },
+                    onLoginSuccess = { viewModel.selectTab(0) }
+                )
+                is Screen.Register -> RegisterScreen(
+                    viewModel = viewModel,
+                    onNavigateToLogin = { viewModel.navigateTo(Screen.Login) },
+                    onRegisterSuccess = { viewModel.navigateTo(Screen.WelcomeSetup) }
+                )
+                is Screen.ForgotPassword -> ForgotPasswordScreen(
+                    viewModel = viewModel,
+                    onBackToLogin = { viewModel.popBack() }
+                )
                 is Screen.Home -> HomeScreen(
+                    viewModel = viewModel,
                     onBell = { viewModel.navigateTo(Screen.Notifications) },
                     onProfile = { viewModel.navigateTo(Screen.MyStudio(0)) },
                     onChip = { /* Filter */ },

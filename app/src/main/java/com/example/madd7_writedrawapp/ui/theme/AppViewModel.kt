@@ -3,9 +3,11 @@ package com.example.madd7_writedrawapp.ui.theme
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -13,6 +15,16 @@ import java.util.UUID
 
 class AppViewModel(application: Application, context: Context = application) : AndroidViewModel(application) {
     private val repository = AppRepository(context)
+
+    private val savedUser = repository.getSavedUser()
+
+    private val _currentUser = MutableStateFlow<User?>(if (repository.isLoggedIn()) savedUser else null)
+    val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
+
+    private val _authState = MutableStateFlow<AuthState>(
+        if (repository.isLoggedIn() && savedUser != null) AuthState.LoggedIn(savedUser) else AuthState.LoggedOut
+    )
+    val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     private val _userPreferences = MutableStateFlow(repository.loadPreferences())
     val userPreferences: StateFlow<UserPreferences> = _userPreferences.asStateFlow()
@@ -30,7 +42,9 @@ class AppViewModel(application: Application, context: Context = application) : A
     val notifications: StateFlow<List<NotificationItem>> = _notifications.asStateFlow()
 
     // Navigation Stack
-    private val _navStack = MutableStateFlow<List<Screen>>(listOf(Screen.Home))
+    private val _navStack = MutableStateFlow<List<Screen>>(
+        if (repository.isLoggedIn() && savedUser != null) listOf(Screen.Home) else listOf(Screen.Login)
+    )
     val navStack: StateFlow<List<Screen>> = _navStack.asStateFlow()
 
     val currentScreen: Screen
@@ -117,10 +131,13 @@ class AppViewModel(application: Application, context: Context = application) : A
         attachments: List<String>
     ): WorkItem {
         val todayStr = SimpleDateFormat("MMMM dd", Locale.getDefault()).format(Date())
+        val user = _currentUser.value
+        val authorHandle = user?.handle ?: "@creator"
+        val avatarLetter = user?.avatarLetter ?: (user?.displayName?.firstOrNull()?.uppercase() ?: "C")
         val newWork = WorkItem(
             id = "work_" + UUID.randomUUID().toString().take(8),
-            author = "@joy",
-            authorAvatarLetter = "J",
+            author = authorHandle,
+            authorAvatarLetter = avatarLetter,
             title = title.ifBlank { "Untitled Work" },
             body = body,
             drawingData = drawingData,
@@ -192,5 +209,107 @@ class AppViewModel(application: Application, context: Context = application) : A
         }
         _notifications.value = newList
         repository.saveNotifications(newList)
+    }
+
+    // Authentication Actions
+    fun login(email: String, password: String, onSuccess: () -> Unit = {}) {
+        _authState.value = AuthState.LoggingIn
+        viewModelScope.launch {
+            when (val result = repository.login(email, password)) {
+                is AuthResult.Success -> {
+                    _currentUser.value = result.user
+                    _authState.value = AuthState.LoggedIn(result.user)
+                    onSuccess()
+                }
+                is AuthResult.Error -> {
+                    _authState.value = AuthState.Error(result.message)
+                }
+                is AuthResult.Loading -> {
+                    _authState.value = AuthState.LoggingIn
+                }
+                else -> {}
+            }
+        }
+    }
+
+    fun register(email: String, password: String, handle: String, displayName: String, onSuccess: () -> Unit = {}) {
+        _authState.value = AuthState.LoggingIn
+        viewModelScope.launch {
+            when (val result = repository.register(email, password, handle, displayName)) {
+                is AuthResult.Success -> {
+                    _currentUser.value = result.user
+                    _authState.value = AuthState.LoggedIn(result.user)
+                    onSuccess()
+                }
+                is AuthResult.Error -> {
+                    _authState.value = AuthState.Error(result.message)
+                }
+                is AuthResult.Loading -> {
+                    _authState.value = AuthState.LoggingIn
+                }
+                else -> {}
+            }
+        }
+    }
+
+    fun signInWithGoogle(idToken: String, onSuccess: () -> Unit = {}) {
+        _authState.value = AuthState.LoggingIn
+        viewModelScope.launch {
+            when (val result = repository.signInWithGoogle(idToken)) {
+                is AuthResult.Success -> {
+                    _currentUser.value = result.user
+                    _authState.value = AuthState.LoggedIn(result.user)
+                    onSuccess()
+                }
+                is AuthResult.Error -> {
+                    _authState.value = AuthState.Error(result.message)
+                }
+                is AuthResult.Loading -> {
+                    _authState.value = AuthState.LoggingIn
+                }
+                else -> {}
+            }
+        }
+    }
+
+    fun sendPasswordResetEmail(email: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        _authState.value = AuthState.LoggingIn
+        viewModelScope.launch {
+            when (val result = repository.sendPasswordResetEmail(email)) {
+                is AuthResult.PasswordResetSent -> {
+                    _authState.value = AuthState.LoggedOut
+                    onResult(true, result.message)
+                }
+                is AuthResult.Error -> {
+                    _authState.value = AuthState.Error(result.message)
+                    onResult(false, result.message)
+                }
+                else -> {
+                    _authState.value = AuthState.LoggedOut
+                    onResult(false, "Password reset email sent.")
+                }
+            }
+        }
+    }
+
+    fun logout() {
+        repository.logout()
+        _currentUser.value = null
+        _authState.value = AuthState.LoggedOut
+        _navStack.value = listOf(Screen.Login)
+    }
+
+    fun updateProfile(displayName: String, handle: String) {
+        val current = _currentUser.value ?: return
+        val updated = current.copy(
+            displayName = displayName.ifBlank { current.displayName },
+            handle = (if (handle.startsWith("@")) handle else "@$handle").ifBlank { current.handle },
+            avatarLetter = displayName.firstOrNull()?.uppercase() ?: current.avatarLetter
+        )
+        _currentUser.value = updated
+        _authState.value = AuthState.LoggedIn(updated)
+        viewModelScope.launch {
+            repository.updateUserProfile(updated)
+        }
     }
 }

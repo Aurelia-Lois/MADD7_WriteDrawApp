@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "682200195603",
+    "project_id": "inkawaa",
+    "storage_bucket": "inkawaa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:682200195603:android:90f91dd65e3c50e20d95e6",
+        "android_client_info": {
+          "package_name": "com.example.madd7_writedrawapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_nvOYnmp0OfI-Pu6VibknNMl570u2nyU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -102,7 +102,12 @@ fun MyStudioScreen(
         defaultWorks
     }
 
-    val myWorks = works.filter { it.author == "@joy" }
+    val currentUser = viewModel?.currentUser?.collectAsState()?.value
+    val userHandle = currentUser?.handle ?: "@creator"
+    val displayName = currentUser?.displayName ?: "Creator"
+    val avatarLetter = currentUser?.avatarLetter ?: (displayName.firstOrNull()?.uppercase() ?: "C")
+
+    val myWorks = works.filter { it.author == userHandle || it.author == "@joy" }
     val privateVaultWorks = myWorks.filter { it.visibility == "PRIVATE" }
     val publishedWorks = myWorks.filter { it.visibility == "PUBLIC" }
 
@@ -137,11 +142,11 @@ fun MyStudioScreen(
                 .padding(18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar("J", Amber, 52.dp)
+                Avatar(avatarLetter, Amber, 52.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Heading("Joy", 22.sp)
-                    MutedText("@joy  ·  Creative Explorer", 13.sp)
+                    Heading(displayName, 22.sp)
+                    MutedText("$userHandle  ·  Creative Explorer", 13.sp)
                 }
             }
             Gap(14)
