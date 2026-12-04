@@ -10,6 +10,29 @@ interface AuthApiService {
     suspend fun sendPasswordResetEmail(email: String): AuthResult
     suspend fun getUserProfile(userId: String): User?
     suspend fun updateUserProfile(user: User): Boolean
+    fun logout() {}
+}
+
+/**
+ * Fallback auth service used only when Firebase initialization fails in runtime environments.
+ * Fails closed instead of allowing mock passwordless sign-ins in production.
+ */
+class UnavailableAuthApiService(private val reason: String = "Authentication service is unavailable.") : AuthApiService {
+    override suspend fun register(email: String, password: String, handle: String, displayName: String): AuthResult =
+        AuthResult.Error(reason)
+
+    override suspend fun login(email: String, password: String): AuthResult =
+        AuthResult.Error(reason)
+
+    override suspend fun signInWithGoogle(idToken: String): AuthResult =
+        AuthResult.Error(reason)
+
+    override suspend fun sendPasswordResetEmail(email: String): AuthResult =
+        AuthResult.Error(reason)
+
+    override suspend fun getUserProfile(userId: String): User? = null
+
+    override suspend fun updateUserProfile(user: User): Boolean = false
 }
 
 class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiService {
@@ -17,21 +40,23 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
 
     override suspend fun register(email: String, password: String, handle: String, displayName: String): AuthResult {
         delay(600) // Simulate network latency
-        if (email.isBlank() || password.length < 6) {
-            return AuthResult.Error("Password must be at least 6 characters.")
+        val validationError = AuthValidator.validateRegister(email, password, handle, displayName)
+        if (validationError != null) {
+            return AuthResult.Error(validationError)
         }
         val normalizedEmail = email.trim().lowercase()
         if (mockUserStore.containsKey(normalizedEmail)) {
             return AuthResult.Error("An account with this email already exists.")
         }
 
-        val formattedHandle = if (handle.startsWith("@")) handle.trim() else "@${handle.trim()}"
+        val name = AuthValidator.normalizeDisplayName(displayName)
+        val formattedHandle = AuthValidator.normalizeHandle(handle)
         val newUser = User(
             id = "user_" + UUID.randomUUID().toString().take(8),
             email = normalizedEmail,
-            handle = formattedHandle.ifBlank { "@user" },
-            displayName = displayName.ifBlank { "Creator" },
-            avatarLetter = displayName.firstOrNull()?.uppercase() ?: "C",
+            handle = formattedHandle,
+            displayName = name,
+            avatarLetter = AuthValidator.avatarLetterFor(name),
             streakCount = 1
         )
         mockUserStore[normalizedEmail] = newUser
@@ -46,17 +71,18 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
 
     override suspend fun login(email: String, password: String): AuthResult {
         delay(600) // Simulate network latency
-        val normalizedEmail = email.trim().lowercase()
-        if (email.isBlank() || password.isBlank()) {
-            return AuthResult.Error("Email and password are required.")
+        val validationError = AuthValidator.validateLogin(email, password)
+        if (validationError != null) {
+            return AuthResult.Error(validationError)
         }
+        val normalizedEmail = email.trim().lowercase()
 
         val user = mockUserStore[normalizedEmail] ?: User(
             id = "user_" + UUID.randomUUID().toString().take(8),
             email = normalizedEmail,
-            handle = "@" + normalizedEmail.substringBefore("@"),
+            handle = AuthValidator.normalizeHandle(normalizedEmail.substringBefore("@")),
             displayName = normalizedEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
-            avatarLetter = normalizedEmail.firstOrNull()?.uppercase() ?: "U",
+            avatarLetter = AuthValidator.avatarLetterFor(normalizedEmail, fallback = "U"),
             streakCount = 7
         ).also { mockUserStore[normalizedEmail] = it }
 
@@ -70,6 +96,7 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
 
     override suspend fun signInWithGoogle(idToken: String): AuthResult {
         delay(400)
+        if (idToken.isBlank()) return AuthResult.Error("Google ID token is missing.")
         val user = User(
             id = "google_user_01",
             email = "googleuser@writedraw.app",
@@ -85,8 +112,10 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
 
     override suspend fun sendPasswordResetEmail(email: String): AuthResult {
         delay(400)
-        if (email.isBlank()) return AuthResult.Error("Please enter your email address.")
-        return AuthResult.PasswordResetSent("Password reset email sent to $email. Please check your inbox.")
+        val validationError = AuthValidator.validatePasswordReset(email)
+        if (validationError != null) return AuthResult.Error(validationError)
+        val normalizedEmail = email.trim().lowercase()
+        return AuthResult.PasswordResetSent("Password reset email sent to $normalizedEmail. Please check your inbox.")
     }
 
     override suspend fun getUserProfile(userId: String): User? {
@@ -98,5 +127,9 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
         delay(300)
         mockUserStore[user.email] = user
         return true
+    }
+
+    override fun logout() {
+        sessionManager.clearSession()
     }
 }

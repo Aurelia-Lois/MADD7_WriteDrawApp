@@ -21,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,22 +57,24 @@ fun StreakScreen(
     } else {
         emptyList()
     }
+    val prefs = if (viewModel != null) {
+        val p by viewModel.userPreferences.collectAsState()
+        p
+    } else {
+        UserPreferences()
+    }
 
     val currentUser = viewModel?.currentUser?.collectAsState()?.value
     val userHandle = currentUser?.handle ?: "@creator"
+    val streakDays = currentUser?.streakCount ?: 1
+    val nextMilestone = StreakCalculator.nextMilestone(streakDays)
+    val progress = StreakCalculator.milestoneProgress(streakDays)
 
-    val totalCompletedWorks = remember(worksList, userHandle) {
-        // Base count + newly completed works by current user
-        24 + worksList.count { it.author == userHandle || it.author == "@joy" }
+    val stats = remember(worksList, userHandle) {
+        StreakCalculator.statsForUser(worksList, userHandle)
     }
 
-    val totalPromptsCompleted = remember(worksList, userHandle) {
-        55 + worksList.count { (it.author == userHandle || it.author == "@joy") && !it.promptTitle.isNullOrBlank() }
-    }
-
-    val totalPublicWorks = remember(worksList, userHandle) {
-        16 + worksList.count { (it.author == userHandle || it.author == "@joy") && it.visibility == "PUBLIC" }
-    }
+    var showSummaryDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         // top bar
@@ -83,7 +87,10 @@ fun StreakScreen(
                 "Streak calendar", Modifier.weight(1f),
                 color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
             )
-            CircleIconButton("📅", onCalendar)
+            CircleIconButton("📅") {
+                showSummaryDialog = true
+                onCalendar()
+            }
         }
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -93,7 +100,12 @@ fun StreakScreen(
                 Gap(6)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("7 Days", color = Ink, fontSize = 44.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (streakDays == 1) "1 Day" else "$streakDays Days",
+                            color = Ink,
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                         MutedText("of making something, every day.")
                     }
                     Box(
@@ -103,12 +115,12 @@ fun StreakScreen(
                 }
                 Gap(14)
                 Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xFFE0DACE))) {
-                    Box(Modifier.fillMaxWidth(0.5f).fillMaxHeight().background(Amber))   // 7 / 14
+                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Amber))
                 }
                 Gap(8)
                 Row {
-                    MutedText("Next milestone: 14 days", 12.sp, Modifier.weight(1f))
-                    Text("7 / 14", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    MutedText("Next milestone: $nextMilestone days", 12.sp, Modifier.weight(1f))
+                    Text("$streakDays / $nextMilestone", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -118,7 +130,7 @@ fun StreakScreen(
             Column(Modifier.fillMaxWidth().panel(CardWhite, 20.dp, bordered = true).padding(16.dp)) {
                 Heading("Your last 30 days", 22.sp)
                 Gap(2)
-                MutedText("September 16 – October 15, 2026", 12.sp)
+                MutedText("Practice history overview", 12.sp)
                 Gap(12)
                 calendar.chunked(6).forEach { week ->
                     Row(Modifier.fillMaxWidth()) {
@@ -134,7 +146,7 @@ fun StreakScreen(
                     MutedText("Completed", 12.sp, Modifier.padding(start = 6.dp))
                     Spacer(Modifier.width(14.dp))
                     LegendDot(Amber)
-                    MutedText("7-day streak", 12.sp, Modifier.padding(start = 6.dp))
+                    MutedText("Streak", 12.sp, Modifier.padding(start = 6.dp))
                 }
             }
 
@@ -142,9 +154,9 @@ fun StreakScreen(
 
             // stats
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatCard("✏️", "$totalCompletedWorks", "Works completed", Modifier.weight(1f))
-                StatCard("✨", "$totalPromptsCompleted", "Prompts completed", Modifier.weight(1f))
-                StatCard("🌐", "$totalPublicWorks", "Public works", Modifier.weight(1f))
+                StatCard("✏️", "${stats.totalCompletedWorks}", "Works completed", Modifier.weight(1f))
+                StatCard("✨", "${stats.totalPromptsCompleted}", "Prompts completed", Modifier.weight(1f))
+                StatCard("🌐", "${stats.totalPublicWorks}", "Public works", Modifier.weight(1f))
             }
 
             Gap(18)
@@ -154,6 +166,17 @@ fun StreakScreen(
                 color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center
             )
         }
+    }
+
+    if (showSummaryDialog) {
+        ConfirmationDialog(
+            title = "Practice Summary",
+            message = "Current streak: $streakDays day(s) • Daily goal: ${prefs.dailyGoalMinutes} min • Reminder: ${if (prefs.reminderEnabled) prefs.reminderTime else "Off"}.",
+            confirmLabel = "Got it",
+            cancelLabel = "Close",
+            onConfirm = { showSummaryDialog = false },
+            onDismiss = { showSummaryDialog = false }
+        )
     }
 }
 

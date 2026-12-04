@@ -5,7 +5,7 @@ data class UserPreferences(
     val interests: List<String> = listOf("Writing", "Drawing"),
     val dailyGoalMinutes: Int = 30,
     val reminderEnabled: Boolean = true,
-    val reminderTime: String = "20:00",
+    val reminderTime: String = "08:00 PM",
     val defaultVisibility: String = "PRIVATE", // "PRIVATE" or "PUBLIC"
     val highContrast: Boolean = false,
     val reducedMotion: Boolean = false

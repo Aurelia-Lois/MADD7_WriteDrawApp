@@ -1,6 +1,5 @@
 package com.example.madd7_writedrawapp.ui.theme
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
@@ -18,14 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -43,19 +39,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
-import com.example.madd7_writedrawapp.WriteDrawTheme
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.madd7_writedrawapp.Amber
@@ -66,16 +67,9 @@ import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
 import com.example.madd7_writedrawapp.Muted
 import com.example.madd7_writedrawapp.StrokeC
+import com.example.madd7_writedrawapp.WriteDrawTheme
 import kotlinx.coroutines.delay
-import java.io.InputStream
 import java.util.UUID
-
-data class StrokeLine(
-    val path: Path,
-    val color: Color,
-    val strokeWidth: Float,
-    val isEraser: Boolean = false
-)
 
 @Composable
 fun DrawScreen(
@@ -104,10 +98,16 @@ fun DrawScreen(
     var title by remember { mutableStateOf(existingDraft?.title ?: "") }
     var description by remember { mutableStateOf(existingDraft?.description ?: "") }
 
-    // Canvas Stroke State
-    val pathsStack = remember { mutableStateListOf<StrokeLine>() }
-    val redoStack = remember { mutableStateListOf<StrokeLine>() }
-    var currentPath by remember { mutableStateOf<Path?>(null) }
+    // Canvas Stroke State (stored in normalized 0..1 coordinates for persistence & scaling)
+    val initialStrokes = remember(existingDraft?.id) {
+        DrawingSerializer.deserialize(existingDraft?.drawingData)
+    }
+    val pathsStack = remember {
+        mutableStateListOf<SerializedStroke>().apply { addAll(initialStrokes) }
+    }
+    val redoStack = remember { mutableStateListOf<SerializedStroke>() }
+    val activePoints = remember { mutableStateListOf<Pair<Float, Float>>() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
     // Drawing Tools
     var isEraser by remember { mutableStateOf(false) }
@@ -121,28 +121,48 @@ fun DrawScreen(
     )
 
     // Timer State
-    var remainingSeconds by remember { mutableIntStateOf(1200) } // 20 minutes
+    val totalDurationMinutes = existingDraft?.durationMinutes ?: 20
+    val totalDurationSeconds = totalDurationMinutes * 60
+    var remainingSeconds by remember {
+        mutableIntStateOf((totalDurationSeconds - (existingDraft?.elapsedSeconds ?: 0)).coerceAtLeast(0))
+    }
     var isTimerRunning by remember { mutableStateOf(false) }
-    var timerFinishedAlertShown by remember { mutableStateOf(false) }
+    var timerFinishedAlertShown by remember { mutableStateOf(remainingSeconds == 0) }
 
     // Modals & Save State
     var showUnsavedDialog by remember { mutableStateOf(false) }
+    var showClearConfirmDialog by remember { mutableStateOf(false) }
     var showVisibilityDialog by remember { mutableStateOf(false) }
     var savedWorkVisibility by remember { mutableStateOf<String?>(null) }
     var createdWorkId by remember { mutableStateOf<String?>(null) }
-    var initialStrokesCount by remember { mutableIntStateOf(pathsStack.size) }
+    var lastSavedSignature by remember {
+        mutableStateOf("$title|$description|${DrawingSerializer.serialize(initialStrokes)}")
+    }
 
-    // Image Import Launcher
+    // Image Import Launcher (closed stream + downsampled to prevent OOM)
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
             try {
-                val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-                val bitmap: Bitmap? = BitmapFactory.decodeStream(inputStream)
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, boundsOpts)
+                }
+                var sampleSize = 1
+                val maxDim = 1600
+                while (boundsOpts.outWidth / sampleSize > maxDim || boundsOpts.outHeight / sampleSize > maxDim) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                }
                 if (bitmap != null) {
                     bgBitmap = bitmap.asImageBitmap()
                     Toast.makeText(context, "Image imported to canvas!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Unable to decode selected image.", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Failed to load image.", Toast.LENGTH_SHORT).show()
@@ -151,10 +171,10 @@ fun DrawScreen(
     }
 
     // Timer countdown effect
-    LaunchedEffect(isTimerRunning, remainingSeconds) {
-        if (isTimerRunning && remainingSeconds > 0) {
+    LaunchedEffect(isTimerRunning) {
+        while (isTimerRunning && remainingSeconds > 0) {
             delay(1000L)
-            remainingSeconds -= 1
+            remainingSeconds = (remainingSeconds - 1).coerceAtLeast(0)
             if (remainingSeconds == 0 && !timerFinishedAlertShown) {
                 isTimerRunning = false
                 timerFinishedAlertShown = true
@@ -168,11 +188,13 @@ fun DrawScreen(
     val timeFormatted = String.format("%02d:%02d", minutes, seconds)
 
     fun serializeDrawingData(): String {
-        return "DRAWING_STROKES_COUNT_${pathsStack.size}"
+        return DrawingSerializer.serialize(pathsStack)
     }
 
+    fun currentSignature(): String = "$title|$description|${serializeDrawingData()}"
+
     fun handleBack() {
-        if (pathsStack.size != initialStrokesCount || title.isNotBlank() || description.isNotBlank()) {
+        if (currentSignature() != lastSavedSignature) {
             showUnsavedDialog = true
         } else {
             onBack()
@@ -235,63 +257,83 @@ fun DrawScreen(
                 .weight(1f)
                 .panel(CardWhite, 20.dp, bordered = true)
                 .clip(RoundedCornerShape(20.dp))
+                .onSizeChanged { canvasSize = it }
         ) {
+            // Layer 1: Background image (if imported)
+            bgBitmap?.let { bitmap ->
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawImage(bitmap)
+                }
+            }
+
+            // Layer 2: Ink strokes with offscreen compositing so Eraser uses BlendMode.Clear
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(isEraser, selectedColor, strokeWidth) {
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .pointerInput(isEraser, selectedColor, strokeWidth, canvasSize) {
                         detectDragGestures(
                             onDragStart = { offset ->
+                                val w = canvasSize.width.coerceAtLeast(1).toFloat()
+                                val h = canvasSize.height.coerceAtLeast(1).toFloat()
                                 redoStack.clear()
-                                val newPath = Path().apply { moveTo(offset.x, offset.y) }
-                                currentPath = newPath
+                                activePoints.clear()
+                                activePoints.add((offset.x / w).coerceIn(0f, 1f) to (offset.y / h).coerceIn(0f, 1f))
                             },
-                            onDrag = { change, dragAmount ->
+                            onDrag = { change, _ ->
                                 change.consume()
-                                currentPath?.let { p ->
-                                    val currentPos = change.position
-                                    p.lineTo(currentPos.x, currentPos.y)
-                                }
+                                val w = canvasSize.width.coerceAtLeast(1).toFloat()
+                                val h = canvasSize.height.coerceAtLeast(1).toFloat()
+                                val pos = change.position
+                                activePoints.add((pos.x / w).coerceIn(0f, 1f) to (pos.y / h).coerceIn(0f, 1f))
                             },
                             onDragEnd = {
-                                currentPath?.let { p ->
+                                if (activePoints.isNotEmpty()) {
                                     pathsStack.add(
-                                        StrokeLine(
-                                            path = p,
-                                            color = if (isEraser) CardWhite else selectedColor,
+                                        SerializedStroke(
+                                            points = activePoints.toList(),
+                                            colorArgb = selectedColor.toArgb().toLong(),
                                             strokeWidth = strokeWidth,
                                             isEraser = isEraser
                                         )
                                     )
                                 }
-                                currentPath = null
+                                activePoints.clear()
                             }
                         )
                     }
             ) {
-                // Background image if loaded
-                bgBitmap?.let { bitmap ->
-                    drawImage(bitmap)
+                val w = size.width
+                val h = size.height
+
+                fun buildPath(points: List<Pair<Float, Float>>): Path {
+                    return Path().apply {
+                        points.forEachIndexed { idx, (nx, ny) ->
+                            val px = nx * w
+                            val py = ny * h
+                            if (idx == 0) moveTo(px, py) else lineTo(px, py)
+                        }
+                    }
                 }
 
-                // Render existing stroke lines
-                pathsStack.forEach { line ->
+                pathsStack.forEach { stroke ->
                     drawPath(
-                        path = line.path,
-                        color = line.color,
+                        path = buildPath(stroke.points),
+                        color = if (stroke.isEraser) Color.Transparent else Color(stroke.colorArgb.toInt()),
+                        blendMode = if (stroke.isEraser) BlendMode.Clear else BlendMode.SrcOver,
                         style = Stroke(
-                            width = line.strokeWidth,
+                            width = stroke.strokeWidth,
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
                     )
                 }
 
-                // Render current active stroke line
-                currentPath?.let { p ->
+                if (activePoints.isNotEmpty()) {
                     drawPath(
-                        path = p,
-                        color = if (isEraser) CardWhite else selectedColor,
+                        path = buildPath(activePoints),
+                        color = if (isEraser) Color.Transparent else selectedColor,
+                        blendMode = if (isEraser) BlendMode.Clear else BlendMode.SrcOver,
                         style = Stroke(
                             width = strokeWidth,
                             cap = StrokeCap.Round,
@@ -311,7 +353,7 @@ fun DrawScreen(
                 .panel(CardDark, 16.dp)
                 .padding(10.dp)
         ) {
-            // Row 1: Tool toggles, Undo/Redo, Image Import
+            // Row 1: Tool toggles, Image Import, Clear, Undo/Redo
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -348,6 +390,18 @@ fun DrawScreen(
                         .clickable { imagePicker.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) { Text("🖼️", fontSize = 16.sp) }
+
+                // Clear Canvas
+                val canClear = pathsStack.isNotEmpty() || bgBitmap != null
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (canClear) CardWhite else ChipBg)
+                        .border(1.dp, StrokeC, CircleShape)
+                        .clickable(enabled = canClear) { showClearConfirmDialog = true },
+                    contentAlignment = Alignment.Center
+                ) { Text("🗑️", fontSize = 14.sp) }
 
                 Spacer(Modifier.weight(1f))
 
@@ -429,10 +483,10 @@ fun DrawScreen(
 
         // Actions Row
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Save Draft Action
             OutlineButton(
                 text = "Save draft",
                 onClick = {
+                    val serialized = serializeDrawingData()
                     viewModel?.saveDraft(
                         DraftItem(
                             id = draftKey,
@@ -441,18 +495,17 @@ fun DrawScreen(
                             title = title,
                             description = description,
                             body = "",
-                            drawingData = serializeDrawingData(),
-                            durationMinutes = 20,
-                            elapsedSeconds = 1200 - remainingSeconds
+                            drawingData = serialized.ifBlank { null },
+                            durationMinutes = totalDurationMinutes,
+                            elapsedSeconds = (totalDurationSeconds - remainingSeconds).coerceAtLeast(0)
                         )
                     )
-                    initialStrokesCount = pathsStack.size
+                    lastSavedSignature = "$title|$description|$serialized"
                     Toast.makeText(context, "Drawing draft saved!", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f)
             )
 
-            // Submit / Publish Action
             AmberButton(
                 text = "Submit work ↗",
                 onClick = { showVisibilityDialog = true },
@@ -461,11 +514,26 @@ fun DrawScreen(
         }
     }
 
-    // Modal Dialogs
+    if (showClearConfirmDialog) {
+        ConfirmationDialog(
+            title = "Clear canvas?",
+            message = "This will remove all strokes and any imported background image.",
+            confirmLabel = "Clear",
+            cancelLabel = "Cancel",
+            onConfirm = {
+                pathsStack.clear()
+                redoStack.clear()
+                bgBitmap = null
+                showClearConfirmDialog = false
+            },
+            onDismiss = { showClearConfirmDialog = false }
+        )
+    }
+
     if (showUnsavedDialog) {
         ConfirmationDialog(
             title = "Discard unsaved drawing?",
-            message = "You have unsaved strokes on your canvas. Are you sure you want to leave?",
+            message = "You have unsaved changes on your canvas. Are you sure you want to leave?",
             confirmLabel = "Discard & Leave",
             cancelLabel = "Keep Drawing",
             onConfirm = {
@@ -481,19 +549,21 @@ fun DrawScreen(
             initialVisibility = prefs.defaultVisibility,
             onConfirm = { visibility ->
                 showVisibilityDialog = false
+                val serialized = serializeDrawingData()
                 val newWork = viewModel?.submitWork(
                     title = title.ifBlank { "Untitled Artwork" },
                     body = description.ifBlank { "Drawing practice item." },
-                    drawingData = serializeDrawingData(),
+                    drawingData = serialized.ifBlank { "EMPTY_CANVAS" },
                     promptTitle = promptTitle,
                     promptCategory = "Drawing",
                     visibility = visibility,
                     attachments = emptyList()
                 ) ?: WorkItem(
                     id = "work_temp",
-                    author = "@joy",
+                    author = "@creator",
                     title = title.ifBlank { "Untitled Artwork" },
                     body = description.ifBlank { "Drawing practice item." },
+                    drawingData = serialized.ifBlank { "EMPTY_CANVAS" },
                     timestamp = "Today",
                     visibility = visibility
                 )

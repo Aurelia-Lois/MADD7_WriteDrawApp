@@ -1,7 +1,10 @@
 package com.example.madd7_writedrawapp
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -25,27 +28,34 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            WriteDrawTheme {
-                AppRoot()
+            val context = LocalContext.current
+            val viewModel: AppViewModel = remember {
+                val app = (context.applicationContext as? Application) ?: Application()
+                AppViewModel(app, context)
+            }
+            val prefs by viewModel.userPreferences.collectAsState()
+            WriteDrawTheme(highContrast = prefs.highContrast) {
+                AppRoot(viewModel = viewModel)
             }
         }
     }
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(viewModel: AppViewModel? = null) {
     val context = LocalContext.current
-    val viewModel: AppViewModel = remember {
+    val resolvedViewModel = viewModel ?: remember {
         val app = (context.applicationContext as? Application) ?: Application()
         AppViewModel(app, context)
     }
 
-    val navStack by viewModel.navStack.collectAsState()
+    val navStack by resolvedViewModel.navStack.collectAsState()
+    val drafts by resolvedViewModel.drafts.collectAsState()
     val currentScreen = navStack.lastOrNull() ?: Screen.Home
-    val selectedTab = viewModel.selectedBottomTab
+    val selectedTab = resolvedViewModel.selectedBottomTab
 
     BackHandler(enabled = navStack.size > 1) {
-        viewModel.popBack()
+        resolvedViewModel.popBack()
     }
 
     val showBottomBar = when (currentScreen) {
@@ -57,127 +67,141 @@ fun AppRoot() {
         Box(Modifier.weight(1f)) {
             when (currentScreen) {
                 is Screen.Login -> LoginScreen(
-                    viewModel = viewModel,
-                    onNavigateToRegister = { viewModel.navigateTo(Screen.Register) },
-                    onNavigateToForgotPassword = { viewModel.navigateTo(Screen.ForgotPassword) },
-                    onLoginSuccess = { viewModel.selectTab(0) }
+                    viewModel = resolvedViewModel,
+                    onNavigateToRegister = { resolvedViewModel.navigateTo(Screen.Register) },
+                    onNavigateToForgotPassword = { resolvedViewModel.navigateTo(Screen.ForgotPassword) },
+                    onLoginSuccess = { resolvedViewModel.selectTab(0) }
                 )
                 is Screen.Register -> RegisterScreen(
-                    viewModel = viewModel,
-                    onNavigateToLogin = { viewModel.navigateTo(Screen.Login) },
-                    onRegisterSuccess = { viewModel.navigateTo(Screen.WelcomeSetup) }
+                    viewModel = resolvedViewModel,
+                    onNavigateToLogin = {
+                        if (!resolvedViewModel.popBack()) {
+                            resolvedViewModel.replaceRoot(Screen.Login)
+                        }
+                    },
+                    onRegisterSuccess = { resolvedViewModel.replaceRoot(Screen.WelcomeSetup) }
                 )
                 is Screen.ForgotPassword -> ForgotPasswordScreen(
-                    viewModel = viewModel,
-                    onBackToLogin = { viewModel.popBack() }
+                    viewModel = resolvedViewModel,
+                    onBackToLogin = { resolvedViewModel.popBack() }
                 )
                 is Screen.Home -> HomeScreen(
-                    viewModel = viewModel,
-                    onBell = { viewModel.navigateTo(Screen.Notifications) },
-                    onProfile = { viewModel.navigateTo(Screen.MyStudio(0)) },
-                    onChip = { /* Filter */ },
-                    onStartPrompt = { viewModel.navigateTo(Screen.PromptDetail("prompt_daily")) },
-                    onWrite = { viewModel.navigateTo(Screen.WriteWorkspace(initialPrompt = Sample.DAILY_PROMPT)) },
-                    onDraw = { viewModel.navigateTo(Screen.DrawWorkspace(initialPrompt = "Draw the quiet in an ordinary object")) },
-                    onViewAll = { viewModel.selectTab(1) },
-                    onRecentWork = { viewModel.navigateTo(Screen.WorkDetail("work_maya")) }
+                    viewModel = resolvedViewModel,
+                    onBell = { resolvedViewModel.navigateTo(Screen.Notifications) },
+                    onProfile = { resolvedViewModel.navigateTo(Screen.MyStudio(0)) },
+                    onStartPrompt = { resolvedViewModel.navigateTo(Screen.PromptDetail("prompt_daily")) },
+                    onWrite = { resolvedViewModel.navigateTo(Screen.WriteWorkspace(initialPrompt = Sample.DAILY_PROMPT)) },
+                    onDraw = { resolvedViewModel.navigateTo(Screen.DrawWorkspace(initialPrompt = "Draw the quiet in an ordinary object")) },
+                    onViewAll = { resolvedViewModel.selectTab(2) },
+                    onRecentWork = { workId -> resolvedViewModel.navigateTo(Screen.WorkDetail(workId)) }
                 )
                 is Screen.Prompts -> PromptsScreen(
-                    viewModel = viewModel,
-                    onSearch = { /* search */ },
-                    onChip = { /* chip */ },
-                    onFilter = { /* filter */ },
-                    onSavedLink = { /* saved link */ },
-                    onStartPrompt = { viewModel.navigateTo(Screen.PromptDetail("prompt_daily")) },
-                    onViewPrompt = { mode, promptId ->
-                        viewModel.navigateTo(Screen.PromptDetail(promptId))
+                    viewModel = resolvedViewModel,
+                    onStartPrompt = { resolvedViewModel.navigateTo(Screen.PromptDetail("prompt_daily")) },
+                    onViewPrompt = { _, promptId ->
+                        resolvedViewModel.navigateTo(Screen.PromptDetail(promptId))
                     },
-                    onToggleSave = { promptId, saved ->
-                        viewModel.toggleSavePrompt(promptId)
+                    onToggleSave = { promptId, _ ->
+                        resolvedViewModel.toggleSavePrompt(promptId)
                     }
                 )
                 is Screen.Feed -> FeedScreen(
-                    viewModel = viewModel,
-                    onSearch = { /* search */ },
-                    onChip = { /* chip */ },
-                    onRead = { work -> viewModel.navigateTo(Screen.WorkDetail(work.id)) },
-                    onShare = { /* share */ }
+                    viewModel = resolvedViewModel,
+                    onRead = { work -> resolvedViewModel.navigateTo(Screen.WorkDetail(work.id)) },
+                    onShare = { work ->
+                        val sendIntent = Intent().apply {
+                            action = Intent.ACTION_SEND
+                            putExtra(Intent.EXTRA_TEXT, "${work.title} by ${work.author}\n\n${work.body}\n\n- via Inkawaa")
+                            type = "text/plain"
+                        }
+                        try {
+                            context.startActivity(Intent.createChooser(sendIntent, "Share work"))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "No share app available.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 )
                 is Screen.Streak -> StreakScreen(
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() },
-                    onCalendar = { /* calendar action */ }
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() }
                 )
                 is Screen.WelcomeSetup -> WelcomeSetupScreen(
                     onComplete = { newPrefs ->
-                        viewModel.updatePreferences(newPrefs)
-                        viewModel.selectTab(0)
+                        resolvedViewModel.updatePreferences(newPrefs)
+                        resolvedViewModel.selectTab(0)
                     }
                 )
                 is Screen.PromptDetail -> PromptDetailScreen(
-                    promptId = (currentScreen as Screen.PromptDetail).promptId,
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() },
+                    promptId = currentScreen.promptId,
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() },
                     onStart = { category, title ->
                         if (category == "Drawing") {
-                            viewModel.navigateTo(Screen.DrawWorkspace(initialPrompt = title))
+                            resolvedViewModel.navigateTo(Screen.DrawWorkspace(initialPrompt = title))
                         } else {
-                            viewModel.navigateTo(Screen.WriteWorkspace(initialPrompt = title))
+                            resolvedViewModel.navigateTo(Screen.WriteWorkspace(initialPrompt = title))
                         }
                     }
                 )
                 is Screen.WriteWorkspace -> WriteScreen(
-                    draftId = (currentScreen as Screen.WriteWorkspace).draftId,
-                    initialPrompt = (currentScreen as Screen.WriteWorkspace).initialPrompt ?: Sample.DAILY_PROMPT,
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() }
+                    draftId = currentScreen.draftId,
+                    initialPrompt = currentScreen.initialPrompt ?: Sample.DAILY_PROMPT,
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() }
                 )
                 is Screen.DrawWorkspace -> DrawScreen(
-                    draftId = (currentScreen as Screen.DrawWorkspace).draftId,
-                    initialPrompt = (currentScreen as Screen.DrawWorkspace).initialPrompt ?: "Draw the quiet in an ordinary object",
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() }
+                    draftId = currentScreen.draftId,
+                    initialPrompt = currentScreen.initialPrompt ?: "Draw the quiet in an ordinary object",
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() }
                 )
                 is Screen.MyStudio -> MyStudioScreen(
-                    initialTab = (currentScreen as Screen.MyStudio).initialTab,
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() },
-                    onSettings = { viewModel.navigateTo(Screen.Settings) },
+                    initialTab = currentScreen.initialTab,
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() },
+                    onSettings = { resolvedViewModel.navigateTo(Screen.Settings) },
                     onResumeDraft = { draft ->
                         if (draft.promptCategory == "Drawing") {
-                            viewModel.navigateTo(Screen.DrawWorkspace(draftId = draft.id))
+                            resolvedViewModel.navigateTo(Screen.DrawWorkspace(draftId = draft.id))
                         } else {
-                            viewModel.navigateTo(Screen.WriteWorkspace(draftId = draft.id))
+                            resolvedViewModel.navigateTo(Screen.WriteWorkspace(draftId = draft.id))
                         }
                     },
-                    onViewWork = { work -> viewModel.navigateTo(Screen.WorkDetail(work.id)) }
+                    onViewWork = { work -> resolvedViewModel.navigateTo(Screen.WorkDetail(work.id)) }
                 )
                 is Screen.Notifications -> NotificationsScreen(
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() },
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() },
                     onItemClick = { notif ->
                         when (notif.targetScreen) {
-                            "STREAK" -> viewModel.navigateTo(Screen.Streak)
-                            "WORK" -> notif.targetId?.let { viewModel.navigateTo(Screen.WorkDetail(it)) }
-                            "PROMPT" -> notif.targetId?.let { viewModel.navigateTo(Screen.PromptDetail(it)) }
-                            "DRAFT" -> notif.targetId?.let { viewModel.navigateTo(Screen.WriteWorkspace(draftId = it)) }
-                            else -> viewModel.navigateTo(Screen.Home)
+                            "STREAK" -> resolvedViewModel.navigateTo(Screen.Streak)
+                            "WORK" -> notif.targetId?.let { resolvedViewModel.navigateTo(Screen.WorkDetail(it)) }
+                            "PROMPT" -> notif.targetId?.let { resolvedViewModel.navigateTo(Screen.PromptDetail(it)) }
+                            "DRAFT" -> notif.targetId?.let { id ->
+                                val draft = drafts.find { it.id == id }
+                                if (draft?.promptCategory == "Drawing") {
+                                    resolvedViewModel.navigateTo(Screen.DrawWorkspace(draftId = id))
+                                } else {
+                                    resolvedViewModel.navigateTo(Screen.WriteWorkspace(draftId = id))
+                                }
+                            }
+                            else -> resolvedViewModel.navigateTo(Screen.Home)
                         }
                     }
                 )
                 is Screen.Settings -> SettingsScreen(
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() }
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() }
                 )
                 is Screen.WorkDetail -> ReadScreen(
-                    workId = (currentScreen as Screen.WorkDetail).workId,
-                    viewModel = viewModel,
-                    onBack = { viewModel.popBack() }
+                    workId = currentScreen.workId,
+                    viewModel = resolvedViewModel,
+                    onBack = { resolvedViewModel.popBack() }
                 )
             }
         }
         if (showBottomBar) {
-            BottomNavBar(selected = selectedTab, onSelect = { viewModel.selectTab(it) })
+            BottomNavBar(selected = selectedTab, onSelect = { resolvedViewModel.selectTab(it) })
         }
     }
 }

@@ -5,13 +5,34 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-class AppRepository(context: Context) {
+interface WriteDrawRepository {
+    fun loadPreferences(): UserPreferences
+    fun savePreferences(prefsObj: UserPreferences)
+    fun loadPrompts(): List<Prompt>
+    fun savePrompts(list: List<Prompt>)
+    fun loadWorks(): List<WorkItem>
+    fun saveWorks(list: List<WorkItem>)
+    fun loadDrafts(): List<DraftItem>
+    fun saveDrafts(list: List<DraftItem>)
+    fun loadNotifications(): List<NotificationItem>
+    fun saveNotifications(list: List<NotificationItem>)
+    fun getSavedUser(): User?
+    fun isLoggedIn(): Boolean
+    suspend fun login(email: String, password: String): AuthResult
+    suspend fun register(email: String, password: String, handle: String, displayName: String): AuthResult
+    suspend fun signInWithGoogle(idToken: String): AuthResult
+    suspend fun sendPasswordResetEmail(email: String): AuthResult
+    fun logout()
+    suspend fun updateUserProfile(user: User): Boolean
+}
+
+class AppRepository(context: Context) : WriteDrawRepository {
     private val prefs: SharedPreferences = context.getSharedPreferences("writedraw_prefs", Context.MODE_PRIVATE)
     val sessionManager = SessionManager(context)
     val authApiService: AuthApiService = try {
         FirebaseAuthApiService(sessionManager)
     } catch (e: Throwable) {
-        MockAuthApiService(sessionManager)
+        UnavailableAuthApiService("Authentication service is not initialized.")
     }
 
     companion object {
@@ -156,7 +177,7 @@ class AppRepository(context: Context) {
     )
 
     // Load Preferences
-    fun loadPreferences(): UserPreferences {
+    override fun loadPreferences(): UserPreferences {
         val jsonStr = prefs.getString(KEY_PREFS, null) ?: return UserPreferences()
         return try {
             val obj = JSONObject(jsonStr)
@@ -174,7 +195,7 @@ class AppRepository(context: Context) {
                 interests = interestsList,
                 dailyGoalMinutes = obj.optInt("dailyGoalMinutes", 30),
                 reminderEnabled = obj.optBoolean("reminderEnabled", true),
-                reminderTime = obj.optString("reminderTime", "20:00"),
+                reminderTime = ReminderTimeNormalizer.normalize(obj.optString("reminderTime", "08:00 PM")),
                 defaultVisibility = obj.optString("defaultVisibility", "PRIVATE"),
                 highContrast = obj.optBoolean("highContrast", false),
                 reducedMotion = obj.optBoolean("reducedMotion", false)
@@ -184,13 +205,13 @@ class AppRepository(context: Context) {
         }
     }
 
-    fun savePreferences(prefsObj: UserPreferences) {
+    override fun savePreferences(prefsObj: UserPreferences) {
         val obj = JSONObject().apply {
             put("onboardingCompleted", prefsObj.onboardingCompleted)
             put("interests", JSONArray(prefsObj.interests))
             put("dailyGoalMinutes", prefsObj.dailyGoalMinutes)
             put("reminderEnabled", prefsObj.reminderEnabled)
-            put("reminderTime", prefsObj.reminderTime)
+            put("reminderTime", ReminderTimeNormalizer.normalize(prefsObj.reminderTime))
             put("defaultVisibility", prefsObj.defaultVisibility)
             put("highContrast", prefsObj.highContrast)
             put("reducedMotion", prefsObj.reducedMotion)
@@ -199,7 +220,7 @@ class AppRepository(context: Context) {
     }
 
     // Load Prompts
-    fun loadPrompts(): List<Prompt> {
+    override fun loadPrompts(): List<Prompt> {
         val jsonStr = prefs.getString(KEY_PROMPTS, null) ?: return initialPrompts
         return try {
             val arr = JSONArray(jsonStr)
@@ -225,7 +246,7 @@ class AppRepository(context: Context) {
         }
     }
 
-    fun savePrompts(list: List<Prompt>) {
+    override fun savePrompts(list: List<Prompt>) {
         val arr = JSONArray()
         list.forEach { item ->
             val obj = JSONObject().apply {
@@ -244,7 +265,7 @@ class AppRepository(context: Context) {
     }
 
     // Load Works
-    fun loadWorks(): List<WorkItem> {
+    override fun loadWorks(): List<WorkItem> {
         val jsonStr = prefs.getString(KEY_WORKS, null) ?: return initialWorks
         return try {
             val arr = JSONArray(jsonStr)
@@ -281,7 +302,7 @@ class AppRepository(context: Context) {
         }
     }
 
-    fun saveWorks(list: List<WorkItem>) {
+    override fun saveWorks(list: List<WorkItem>) {
         val arr = JSONArray()
         list.forEach { item ->
             val obj = JSONObject().apply {
@@ -306,7 +327,7 @@ class AppRepository(context: Context) {
     }
 
     // Load Drafts
-    fun loadDrafts(): List<DraftItem> {
+    override fun loadDrafts(): List<DraftItem> {
         val jsonStr = prefs.getString(KEY_DRAFTS, null) ?: return initialDrafts
         return try {
             val arr = JSONArray(jsonStr)
@@ -340,7 +361,7 @@ class AppRepository(context: Context) {
         }
     }
 
-    fun saveDrafts(list: List<DraftItem>) {
+    override fun saveDrafts(list: List<DraftItem>) {
         val arr = JSONArray()
         list.forEach { item ->
             val obj = JSONObject().apply {
@@ -362,7 +383,7 @@ class AppRepository(context: Context) {
     }
 
     // Load Notifications
-    fun loadNotifications(): List<NotificationItem> {
+    override fun loadNotifications(): List<NotificationItem> {
         val jsonStr = prefs.getString(KEY_NOTIFS, null) ?: return initialNotifications
         return try {
             val arr = JSONArray(jsonStr)
@@ -377,8 +398,8 @@ class AppRepository(context: Context) {
                         timestamp = obj.getString("timestamp"),
                         type = obj.getString("type"),
                         isRead = obj.optBoolean("isRead", false),
-                        targetScreen = if (obj.has("targetScreen")) obj.getString("targetScreen") else null,
-                        targetId = if (obj.has("targetId")) obj.getString("targetId") else null
+                        targetScreen = if (obj.has("targetScreen") && !obj.isNull("targetScreen")) obj.getString("targetScreen") else null,
+                        targetId = if (obj.has("targetId") && !obj.isNull("targetId")) obj.getString("targetId") else null
                     )
                 )
             }
@@ -388,7 +409,7 @@ class AppRepository(context: Context) {
         }
     }
 
-    fun saveNotifications(list: List<NotificationItem>) {
+    override fun saveNotifications(list: List<NotificationItem>) {
         val arr = JSONArray()
         list.forEach { item ->
             val obj = JSONObject().apply {
@@ -407,25 +428,26 @@ class AppRepository(context: Context) {
     }
 
     // Auth & Session
-    fun getSavedUser(): User? = sessionManager.getSavedUser()
-    fun isLoggedIn(): Boolean = sessionManager.isLoggedIn()
+    override fun getSavedUser(): User? = sessionManager.getSavedUser()
+    override fun isLoggedIn(): Boolean = sessionManager.isLoggedIn()
 
-    suspend fun login(email: String, password: String): AuthResult =
+    override suspend fun login(email: String, password: String): AuthResult =
         authApiService.login(email, password)
 
-    suspend fun register(email: String, password: String, handle: String, displayName: String): AuthResult =
+    override suspend fun register(email: String, password: String, handle: String, displayName: String): AuthResult =
         authApiService.register(email, password, handle, displayName)
 
-    suspend fun signInWithGoogle(idToken: String): AuthResult =
+    override suspend fun signInWithGoogle(idToken: String): AuthResult =
         authApiService.signInWithGoogle(idToken)
 
-    suspend fun sendPasswordResetEmail(email: String): AuthResult =
+    override suspend fun sendPasswordResetEmail(email: String): AuthResult =
         authApiService.sendPasswordResetEmail(email)
 
-    fun logout() {
+    override fun logout() {
+        authApiService.logout()
         sessionManager.clearSession()
     }
 
-    suspend fun updateUserProfile(user: User): Boolean =
+    override suspend fun updateUserProfile(user: User): Boolean =
         authApiService.updateUserProfile(user)
 }

@@ -1,5 +1,6 @@
 package com.example.madd7_writedrawapp.ui.theme
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -39,17 +46,26 @@ import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
 import com.example.madd7_writedrawapp.Muted
 import com.example.madd7_writedrawapp.StrokeC
-import com.example.madd7_writedrawapp.ui.theme.*
+
+val LocalHighContrast = compositionLocalOf { false }
 
 // ---------- shapes / brushes ----------
+@Composable
 fun Modifier.panel(color: Color, radius: Dp = 24.dp, bordered: Boolean = false): Modifier {
+    val highContrast = LocalHighContrast.current
     val shape = RoundedCornerShape(radius)
     var m = this.clip(shape).background(color)
-    if (bordered) m = m.border(1.dp, StrokeC, shape)
+    if (bordered || highContrast) {
+        m = m.border(
+            width = if (highContrast) 1.5.dp else 1.dp,
+            color = if (highContrast) Ink else StrokeC,
+            shape = shape
+        )
+    }
     return m
 }
 
-/** Stand-ins for the painted artwork in the design. Replace with an Image() if you have the files. */
+/** Stand-ins for the painted artwork in the design. */
 val BannerBrush = Brush.verticalGradient(listOf(Color(0xFFF3E6C4), Color(0xFFB8542C)))
 val ArtBrush = Brush.verticalGradient(listOf(Color(0xFFE9E4D2), Color(0xFFB9A77F)))
 
@@ -62,12 +78,57 @@ fun Heading(text: String, size: TextUnit = 20.sp, modifier: Modifier = Modifier)
     Text(text, modifier, color = Ink, fontSize = size, fontWeight = FontWeight.Bold, lineHeight = size * 1.2f)
 
 @Composable
-fun MutedText(text: String, size: TextUnit = 13.sp, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = Muted, fontSize = size)
+fun MutedText(text: String, size: TextUnit = 13.sp, modifier: Modifier = Modifier) {
+    val highContrast = LocalHighContrast.current
+    Text(text, modifier, color = if (highContrast) Ink else Muted, fontSize = size)
+}
 
 @Composable
 fun LinkText(text: String, size: TextUnit = 13.sp, modifier: Modifier = Modifier, color: Color = AmberText) =
     Text(text, modifier, color = color, fontSize = size, fontWeight = FontWeight.Bold)
+
+/**
+ * Renders serialized vector strokes (`DRAW_V1|...`) or falls back to the decorative ArtBrush
+ * for sample/legacy placeholder entries.
+ */
+@Composable
+fun DrawingPreviewCanvas(drawingData: String?, modifier: Modifier = Modifier) {
+    val strokes = remember(drawingData) { DrawingSerializer.deserialize(drawingData) }
+    if (strokes.isEmpty()) {
+        Box(
+            modifier = modifier.background(ArtBrush),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("🎨 Artwork Canvas", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+    } else {
+        Canvas(
+            modifier = modifier
+                .background(CardWhite)
+        ) {
+            val w = size.width
+            val h = size.height
+            strokes.forEach { stroke ->
+                val path = Path().apply {
+                    stroke.points.forEachIndexed { idx, (nx, ny) ->
+                        val px = nx * w
+                        val py = ny * h
+                        if (idx == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = if (stroke.isEraser) CardWhite else Color(stroke.colorArgb.toInt()),
+                    style = Stroke(
+                        width = (stroke.strokeWidth * (w / 350f)).coerceAtLeast(1.5f),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+    }
+}
 
 // ---------- chips ----------
 @Composable

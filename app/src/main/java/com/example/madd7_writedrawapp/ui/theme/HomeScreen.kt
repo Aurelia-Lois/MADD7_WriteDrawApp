@@ -31,6 +31,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.madd7_writedrawapp.*
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -42,12 +46,51 @@ fun HomeScreen(
     onWrite: () -> Unit = {},
     onDraw: () -> Unit = {},
     onViewAll: () -> Unit = {},
-    onRecentWork: () -> Unit = {}
+    onRecentWork: (String) -> Unit = {}
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
     val currentUser = viewModel?.currentUser?.collectAsState()?.value
     val userName = currentUser?.displayName?.ifEmpty { "Creator" } ?: "Creator"
     val avatarLetter = currentUser?.avatarLetter?.ifEmpty { "C" } ?: (userName.firstOrNull()?.uppercase() ?: "C")
+
+    val greeting = remember {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when {
+            hour < 12 -> "Good morning"
+            hour < 18 -> "Good afternoon"
+            else -> "Good evening"
+        }
+    }
+    val todayFormatted = remember {
+        SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(Date())
+    }
+
+    val defaultWorks = remember {
+        listOf(
+            WorkItem(
+                id = "work_maya",
+                author = "@maya",
+                authorAvatarLetter = "M",
+                title = Sample.maya.title,
+                body = Sample.maya.body,
+                promptTitle = Sample.DAILY_PROMPT,
+                promptCategory = "Writing",
+                timestamp = "October 14",
+                visibility = "PUBLIC",
+                ratingSum = 43,
+                ratingCount = 10
+            )
+        )
+    }
+    val worksList = if (viewModel != null) {
+        val w by viewModel.works.collectAsState()
+        w
+    } else {
+        defaultWorks
+    }
+    val recentPublicWork = remember(worksList, selectedFilter) {
+        FeedFilter.filterAndSort(worksList, query = "", category = selectedFilter).firstOrNull()
+    }
 
     Column(
         Modifier
@@ -62,8 +105,8 @@ fun HomeScreen(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).clickable(onClick = onProfile)) {
-                Heading("Good afternoon, $userName")
-                MutedText("October 15, 2026")
+                Heading("$greeting, $userName")
+                MutedText(todayFormatted)
             }
             CircleIconButton("🔔", onBell)
         }
@@ -133,24 +176,48 @@ fun HomeScreen(
         }
         Gap(10)
 
-        // recent work card
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .panel(CardWhite, 20.dp, bordered = true)
-                .clickable(onClick = onRecentWork)
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MutedText("@maya  ·  October 14", 12.sp, Modifier.weight(1f))
-                RatingBadge("4.3 ★")
+        if (recentPublicWork == null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(CardWhite, 20.dp, bordered = true)
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                MutedText("No recent public works in this category yet.", 13.sp)
             }
-            Gap(8)
-            Heading(Sample.maya.title, 22.sp)
-            Gap(8)
-            Text(Sample.maya.body, color = Muted, fontSize = 15.sp, lineHeight = 20.sp)
-            Gap(12)
-            LinkText("✎  Write about a feeling you long for yet already experience", 12.sp)
+        } else {
+            val isDrawing = recentPublicWork.drawingData != null || recentPublicWork.promptCategory == "Drawing"
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(CardWhite, 20.dp, bordered = true)
+                    .clickable { onRecentWork(recentPublicWork.id) }
+                    .padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MutedText("${recentPublicWork.author}  ·  ${recentPublicWork.timestamp}", 12.sp, Modifier.weight(1f))
+                    RatingBadge(recentPublicWork.ratingDisplay)
+                }
+                Gap(8)
+                if (isDrawing) {
+                    DrawingPreviewCanvas(
+                        drawingData = recentPublicWork.drawingData,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                    Gap(8)
+                }
+                Heading(recentPublicWork.title, 22.sp)
+                Gap(8)
+                Text(recentPublicWork.body, color = Muted, fontSize = 15.sp, lineHeight = 20.sp)
+                if (!recentPublicWork.promptTitle.isNullOrBlank()) {
+                    Gap(12)
+                    LinkText("✎  ${recentPublicWork.promptTitle}", 12.sp)
+                }
+            }
         }
     }
 }

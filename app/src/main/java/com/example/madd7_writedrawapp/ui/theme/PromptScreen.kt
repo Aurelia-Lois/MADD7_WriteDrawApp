@@ -30,9 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +51,9 @@ fun PromptsScreen(
     onToggleSave: (promptId: String, saved: Boolean) -> Unit = { _, _ -> }
 ) {
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedTimeFilter by remember { mutableStateOf("Any time") }
@@ -75,28 +79,15 @@ fun PromptsScreen(
 
     val savedCount = promptsList.count { it.isSaved }
 
-    val filteredPrompts = promptsList.filter { prompt ->
-        val matchesQuery = query.isBlank() ||
-                prompt.title.contains(query, ignoreCase = true) ||
-                prompt.instructions.contains(query, ignoreCase = true)
-
-        val matchesCategory = selectedCategory == "All" || prompt.category.equals(selectedCategory, ignoreCase = true)
-
-        val matchesTime = when (selectedTimeFilter) {
-            "≤ 15 MIN" -> prompt.durationMinutes <= 15
-            "30 MIN" -> prompt.durationMinutes >= 30
-            else -> true
-        }
-
-        val matchesLevel = when (selectedLevelFilter) {
-            "Beginner" -> prompt.difficulty.equals("Beginner", ignoreCase = true)
-            "Intermediate" -> prompt.difficulty.equals("Intermediate", ignoreCase = true)
-            else -> true
-        }
-
-        val matchesSaved = !onlySavedFilter || prompt.isSaved
-
-        matchesQuery && matchesCategory && matchesTime && matchesLevel && matchesSaved
+    val filteredPrompts = remember(promptsList, query, selectedCategory, selectedTimeFilter, selectedLevelFilter, onlySavedFilter) {
+        PromptFilter.filter(
+            prompts = promptsList,
+            query = query,
+            category = selectedCategory,
+            timeFilter = selectedTimeFilter,
+            levelFilter = selectedLevelFilter,
+            onlySaved = onlySavedFilter
+        )
     }
 
     Column(
@@ -119,7 +110,7 @@ fun PromptsScreen(
             Modifier
                 .fillMaxWidth()
                 .panel(CardWhite, 16.dp, bordered = true)
-                .padding(start = 14.dp),
+                .padding(start = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("🔍")
@@ -131,8 +122,22 @@ fun PromptsScreen(
                 singleLine = true,
                 colors = transparentFieldColors(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(query) })
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSearch(query)
+                })
             )
+            if (query.isNotEmpty()) {
+                Text(
+                    "✕",
+                    color = Muted,
+                    fontSize = 16.sp,
+                    modifier = Modifier
+                        .clickable { query = "" }
+                        .padding(8.dp)
+                )
+            }
         }
         Gap(14)
         ChipRow { category ->
@@ -182,8 +187,13 @@ fun PromptsScreen(
         }
         Gap(16)
 
-        // Featured Daily Prompt
-        if (!onlySavedFilter && query.isBlank() && selectedCategory == "All") {
+        // Featured Daily Prompt (hidden when any search or filter is active)
+        val noFiltersActive = !onlySavedFilter &&
+            query.isBlank() &&
+            selectedCategory == "All" &&
+            selectedTimeFilter == "Any time" &&
+            selectedLevelFilter == "Any level"
+        if (noFiltersActive) {
             Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
                 Box(
                     Modifier

@@ -1,16 +1,7 @@
 package com.example.madd7_writedrawapp.ui.theme
 
 import android.app.Activity
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.CustomCredential
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.platform.LocalContext
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,13 +12,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -36,25 +29,33 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.madd7_writedrawapp.Amber
 import com.example.madd7_writedrawapp.AmberSoft
 import com.example.madd7_writedrawapp.AmberText
 import com.example.madd7_writedrawapp.Bg
 import com.example.madd7_writedrawapp.CardWhite
 import com.example.madd7_writedrawapp.Ink
-import com.example.madd7_writedrawapp.Muted
 import com.example.madd7_writedrawapp.StrokeC
 import com.example.madd7_writedrawapp.WriteDrawTheme
+import kotlinx.coroutines.launch
+
+private const val GOOGLE_SERVER_CLIENT_ID =
+    "682200195603-h8s282e1llaa8o0jpnc10grij0jb9mqg.apps.googleusercontent.com"
 
 @Composable
 fun LoginScreen(
@@ -78,7 +79,6 @@ fun LoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // App Logo / Title
         Box(
             modifier = Modifier
                 .size(72.dp)
@@ -98,7 +98,6 @@ fun LoginScreen(
 
         Gap(32)
 
-        // Error Banner
         val errorMessage = localError ?: (authState as? AuthState.Error)?.message
         if (errorMessage != null) {
             Box(
@@ -118,10 +117,9 @@ fun LoginScreen(
             Gap(16)
         }
 
-        // Email Input
         OutlinedTextField(
             value = email,
-            onValueChange = { email = it; localError = null },
+            onValueChange = { email = it; localError = null; viewModel.clearAuthError() },
             label = { Text("Email address") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -138,10 +136,9 @@ fun LoginScreen(
 
         Gap(16)
 
-        // Password Input
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; localError = null },
+            onValueChange = { password = it; localError = null; viewModel.clearAuthError() },
             label = { Text("Password") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
@@ -164,32 +161,38 @@ fun LoginScreen(
                 color = AmberText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(onClick = onNavigateToForgotPassword)
+                modifier = Modifier.clickable {
+                    viewModel.clearAuthError()
+                    onNavigateToForgotPassword()
+                }
             )
         }
 
         Gap(20)
 
-        // Submit Button
         if (authState is AuthState.LoggingIn) {
             CircularProgressIndicator(color = Ink, modifier = Modifier.size(36.dp))
         } else {
             AmberButton(
                 text = "Sign In",
                 onClick = {
-                    if (email.isBlank() || password.isBlank()) {
-                        localError = "Please enter both email and password."
+                    val validationError = AuthValidator.validateLogin(email, password)
+                    if (validationError != null) {
+                        localError = validationError
                     } else {
                         viewModel.login(email, password, onSuccess = onLoginSuccess)
                     }
                 }
             )
-            GoogleSignInButton(viewModel = viewModel, onSuccess = onLoginSuccess)
+            GoogleSignInButton(
+                viewModel = viewModel,
+                onError = { localError = it },
+                onSuccess = onLoginSuccess
+            )
         }
 
         Gap(24)
 
-        // Footer / Register link
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
@@ -200,7 +203,10 @@ fun LoginScreen(
                 color = AmberText,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable(onClick = onNavigateToRegister)
+                modifier = Modifier.clickable {
+                    viewModel.clearAuthError()
+                    onNavigateToRegister()
+                }
             )
         }
     }
@@ -248,7 +254,6 @@ fun RegisterScreen(
 
         Gap(24)
 
-        // Error Banner
         val errorMessage = localError ?: (authState as? AuthState.Error)?.message
         if (errorMessage != null) {
             Box(
@@ -268,10 +273,9 @@ fun RegisterScreen(
             Gap(16)
         }
 
-        // Display Name
         OutlinedTextField(
             value = displayName,
-            onValueChange = { displayName = it; localError = null },
+            onValueChange = { displayName = it; localError = null; viewModel.clearAuthError() },
             label = { Text("Display Name (e.g. Alex)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -288,10 +292,9 @@ fun RegisterScreen(
 
         Gap(12)
 
-        // Handle
         OutlinedTextField(
             value = handle,
-            onValueChange = { handle = it; localError = null },
+            onValueChange = { handle = it; localError = null; viewModel.clearAuthError() },
             label = { Text("Handle (e.g. @alex)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -308,10 +311,9 @@ fun RegisterScreen(
 
         Gap(12)
 
-        // Email
         OutlinedTextField(
             value = email,
-            onValueChange = { email = it; localError = null },
+            onValueChange = { email = it; localError = null; viewModel.clearAuthError() },
             label = { Text("Email address") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -328,10 +330,9 @@ fun RegisterScreen(
 
         Gap(12)
 
-        // Password
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; localError = null },
+            onValueChange = { password = it; localError = null; viewModel.clearAuthError() },
             label = { Text("Password (min 6 chars)") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
@@ -355,14 +356,19 @@ fun RegisterScreen(
             AmberButton(
                 text = "Sign Up",
                 onClick = {
-                    if (email.isBlank() || password.length < 6) {
-                        localError = "Please enter valid email and password (6+ chars)."
+                    val validationError = AuthValidator.validateRegister(email, password, handle, displayName)
+                    if (validationError != null) {
+                        localError = validationError
                     } else {
                         viewModel.register(email, password, handle, displayName, onSuccess = onRegisterSuccess)
                     }
                 }
             )
-            GoogleSignInButton(viewModel = viewModel, onSuccess = onRegisterSuccess)
+            GoogleSignInButton(
+                viewModel = viewModel,
+                onError = { localError = it },
+                onSuccess = onRegisterSuccess
+            )
         }
 
         Gap(20)
@@ -377,7 +383,10 @@ fun RegisterScreen(
                 color = AmberText,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable(onClick = onNavigateToLogin)
+                modifier = Modifier.clickable {
+                    viewModel.clearAuthError()
+                    onNavigateToLogin()
+                }
             )
         }
     }
@@ -386,8 +395,8 @@ fun RegisterScreen(
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun LoginScreenPreview() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val viewModel = androidx.compose.runtime.remember { AppViewModel(android.app.Application(), context) }
+    val context = LocalContext.current
+    val viewModel = remember { AppViewModel(android.app.Application(), context) }
     WriteDrawTheme {
         LoginScreen(
             viewModel = viewModel,
@@ -401,8 +410,8 @@ private fun LoginScreenPreview() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun RegisterScreenPreview() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val viewModel = androidx.compose.runtime.remember { AppViewModel(android.app.Application(), context) }
+    val context = LocalContext.current
+    val viewModel = remember { AppViewModel(android.app.Application(), context) }
     WriteDrawTheme {
         RegisterScreen(
             viewModel = viewModel,
@@ -489,7 +498,7 @@ fun ForgotPasswordScreen(
 
         OutlinedTextField(
             value = email,
-            onValueChange = { email = it; localError = null; successMessage = null },
+            onValueChange = { email = it; localError = null; successMessage = null; viewModel.clearAuthError() },
             label = { Text("Email address") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -512,8 +521,9 @@ fun ForgotPasswordScreen(
             AmberButton(
                 text = "Send reset instructions",
                 onClick = {
-                    if (email.isBlank()) {
-                        localError = "Please enter your email address."
+                    val validationError = AuthValidator.validatePasswordReset(email)
+                    if (validationError != null) {
+                        localError = validationError
                     } else {
                         viewModel.sendPasswordResetEmail(email) { success, msg ->
                             if (success) {
@@ -538,7 +548,10 @@ fun ForgotPasswordScreen(
                 color = AmberText,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable(onClick = onBackToLogin)
+                modifier = Modifier.clickable {
+                    viewModel.clearAuthError()
+                    onBackToLogin()
+                }
             )
         }
     }
@@ -547,6 +560,7 @@ fun ForgotPasswordScreen(
 @Composable
 fun GoogleSignInButton(
     viewModel: AppViewModel,
+    onError: (String) -> Unit = { viewModel.setAuthError(it) },
     onSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -555,11 +569,15 @@ fun GoogleSignInButton(
     Gap(12)
     OutlinedButton(
         onClick = {
+            if (GOOGLE_SERVER_CLIENT_ID.contains("xxxxxxxx")) {
+                onError("Google Sign-In is not configured yet (missing OAuth Web Client ID).")
+                return@OutlinedButton
+            }
             coroutineScope.launch {
                 try {
                     val credentialManager = CredentialManager.create(context)
                     val requestData = android.os.Bundle().apply {
-                        putString("com.google.android.libraries.identity.googleid.BUNDLE_KEY_SERVER_CLIENT_ID", "682200195603-xxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com")
+                        putString("com.google.android.libraries.identity.googleid.BUNDLE_KEY_SERVER_CLIENT_ID", GOOGLE_SERVER_CLIENT_ID)
                         putBoolean("com.google.android.libraries.identity.googleid.BUNDLE_KEY_FILTER_BY_AUTHORIZED_ACCOUNTS", false)
                     }
                     val googleIdOption = androidx.credentials.GetCustomCredentialOption(
@@ -574,17 +592,27 @@ fun GoogleSignInButton(
                         .build()
 
                     val activity = context as? Activity
-                    if (activity != null) {
-                        val result = credentialManager.getCredential(activity, request)
-                        val credential = result.credential
-                        if (credential is CustomCredential && credential.type == "com.google.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL") {
-                            val googleIdToken = credential.data.getString("google_id_token") ?: ""
-                            if (googleIdToken.isNotBlank()) {
-                                viewModel.signInWithGoogle(googleIdToken, onSuccess = onSuccess)
-                            }
-                        }
+                    if (activity == null) {
+                        onError("Unable to launch Google Sign-In from this screen.")
+                        return@launch
                     }
-                } catch (ignored: Exception) {
+
+                    val result = credentialManager.getCredential(activity, request)
+                    val credential = result.credential
+                    if (credential is CustomCredential && credential.type == "com.google.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL") {
+                        val googleIdToken = credential.data.getString("google_id_token") ?: ""
+                        if (googleIdToken.isNotBlank()) {
+                            viewModel.signInWithGoogle(googleIdToken, onSuccess = onSuccess)
+                        } else {
+                            onError("Google Sign-In returned an empty credential token.")
+                        }
+                    } else {
+                        onError("Unsupported Google credential response.")
+                    }
+                } catch (_: GetCredentialCancellationException) {
+                    // User dismissed Google picker; no error banner needed.
+                } catch (e: Exception) {
+                    onError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
                 }
             }
         },
@@ -603,4 +631,3 @@ fun GoogleSignInButton(
         }
     }
 }
-

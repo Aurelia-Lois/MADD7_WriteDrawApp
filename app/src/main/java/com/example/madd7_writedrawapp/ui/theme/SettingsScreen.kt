@@ -1,5 +1,6 @@
 package com.example.madd7_writedrawapp.ui.theme
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,12 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,9 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.madd7_writedrawapp.Amber
 import com.example.madd7_writedrawapp.AmberSoft
-import com.example.madd7_writedrawapp.CardDark
 import com.example.madd7_writedrawapp.CardWhite
 import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
@@ -54,7 +60,8 @@ fun SettingsScreen(
         defaultPrefs
     }
 
-    val timeOptions = listOf("08:00 AM", "12:30 PM", "08:00 PM", "09:30 PM")
+    val timeOptions = ReminderTimeNormalizer.supportedOptions
+    var showEditProfileDialog by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -102,8 +109,9 @@ fun SettingsScreen(
                 MutedText("Scheduled Reminder Time:", 12.sp)
                 Gap(8)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val normalizedTime = ReminderTimeNormalizer.normalize(prefs.reminderTime)
                     timeOptions.forEach { time ->
-                        val selected = prefs.reminderTime == time
+                        val selected = normalizedTime == time
                         Box(
                             Modifier
                                 .weight(1f)
@@ -243,10 +251,15 @@ fun SettingsScreen(
                     }
                 }
                 Gap(16)
+                AmberButton(
+                    text = "Edit Profile",
+                    onClick = { showEditProfileDialog = true }
+                )
+                Gap(8)
                 OutlineButton(
                     text = "Sign Out",
                     onClick = {
-                        viewModel?.logout()
+                        viewModel.logout()
                     }
                 )
             } else {
@@ -258,6 +271,79 @@ fun SettingsScreen(
                         viewModel?.navigateTo(Screen.Login)
                     }
                 )
+            }
+        }
+    }
+
+    val currentUser = viewModel?.currentUser?.collectAsState()?.value
+    if (showEditProfileDialog && currentUser != null) {
+        var editName by remember(currentUser.displayName) { mutableStateOf(currentUser.displayName) }
+        var editHandle by remember(currentUser.handle) { mutableStateOf(currentUser.handle) }
+        var validationError by remember { mutableStateOf<String?>(null) }
+
+        Dialog(onDismissRequest = { showEditProfileDialog = false }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(CardWhite, 24.dp, bordered = true)
+                    .padding(20.dp)
+            ) {
+                Heading("Edit Profile", 20.sp)
+                Gap(12)
+                if (validationError != null) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AmberSoft)
+                            .padding(10.dp)
+                    ) {
+                        Text(validationError!!, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Gap(10)
+                }
+                OutlinedTextField(
+                    value = editName,
+                    onValueChange = { editName = it; validationError = null },
+                    label = { Text("Display Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Ink,
+                        unfocusedBorderColor = StrokeC
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                Gap(10)
+                OutlinedTextField(
+                    value = editHandle,
+                    onValueChange = { editHandle = it; validationError = null },
+                    label = { Text("Handle") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Ink,
+                        unfocusedBorderColor = StrokeC
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                Gap(18)
+                AmberButton(
+                    text = "Save Changes",
+                    onClick = {
+                        if (editName.isBlank()) {
+                            validationError = "Display name cannot be empty."
+                        } else if (editHandle.trim().trimStart('@').isBlank()) {
+                            validationError = "Handle cannot be empty."
+                        } else {
+                            viewModel.updateProfile(editName, editHandle)
+                            showEditProfileDialog = false
+                            Toast.makeText(context, "Profile updated!", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+                Gap(8)
+                OutlineButton("Cancel", onClick = { showEditProfileDialog = false })
             }
         }
     }

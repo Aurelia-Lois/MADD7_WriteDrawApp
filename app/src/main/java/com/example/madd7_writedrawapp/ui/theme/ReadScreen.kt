@@ -1,10 +1,11 @@
 package com.example.madd7_writedrawapp.ui.theme
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,10 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -43,8 +42,6 @@ import com.example.madd7_writedrawapp.CardDark
 import com.example.madd7_writedrawapp.CardWhite
 import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
-import com.example.madd7_writedrawapp.Muted
-import com.example.madd7_writedrawapp.StrokeC
 import com.example.madd7_writedrawapp.WriteDrawTheme
 
 @Composable
@@ -79,12 +76,51 @@ fun ReadScreen(
         listOf(defaultWork)
     }
 
-    val work = worksList.find { it.id == workId } ?: defaultWork
-    val currentUser = viewModel?.currentUser?.collectAsState()?.value
-    val userHandle = currentUser?.handle ?: "@creator"
-    val isOwner = work.author == userHandle || work.author == "@joy"
+    val work = if (viewModel != null) {
+        worksList.find { it.id == workId }
+    } else {
+        worksList.find { it.id == workId } ?: defaultWork
+    }
 
-    var selectedStars by remember(work.userRating) { mutableIntStateOf(work.userRating) }
+    if (work == null) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleIconButton("←", onBack)
+                Text(
+                    "Work detail", Modifier.weight(1f),
+                    color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.width(40.dp))
+            }
+            Gap(32)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(CardWhite, 20.dp, bordered = true)
+                    .padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("🗂️", fontSize = 36.sp)
+                Gap(12)
+                Heading("Work not found", 20.sp)
+                Gap(6)
+                MutedText("This piece may have been deleted or is no longer available.", 13.sp)
+                Gap(18)
+                AmberButton("Go back", onClick = onBack)
+            }
+        }
+        return
+    }
+
+    val currentUser = viewModel?.currentUser?.collectAsState()?.value
+    val userHandle = currentUser?.handle
+    val isOwner = userHandle != null && work.author == userHandle
+
+    var selectedStars by remember(work.id, work.userRating) { mutableIntStateOf(work.userRating) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val isDrawing = work.drawingData != null || work.promptCategory == "Drawing"
@@ -139,16 +175,13 @@ fun ReadScreen(
             Gap(14)
 
             if (isDrawing) {
-                Box(
-                    Modifier
+                DrawingPreviewCanvas(
+                    drawingData = work.drawingData,
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
+                        .height(220.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(ArtBrush),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("🎨 Artwork Canvas", color = Ink, fontWeight = FontWeight.Bold)
-                }
+                )
                 Gap(14)
             }
 
@@ -156,6 +189,25 @@ fun ReadScreen(
             Box(Modifier.padding(top = 8.dp).width(40.dp).height(3.dp).background(Amber))
             Gap(14)
             Text(work.body, color = Ink, fontSize = 15.sp, lineHeight = 22.sp)
+
+            if (work.attachments.isNotEmpty()) {
+                Gap(14)
+                MutedText("Attachments", 12.sp)
+                Gap(6)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    work.attachments.forEach { attachment ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .panel(ChipBg, 10.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(attachment, fontSize = 13.sp, color = Ink)
+                        }
+                    }
+                }
+            }
 
             if (!work.promptTitle.isNullOrBlank()) {
                 Gap(14)
@@ -165,7 +217,7 @@ fun ReadScreen(
 
         Gap(16)
 
-        // Rating Section (Public works or rated items)
+        // Rating Section (Public works)
         if (work.visibility == "PUBLIC") {
             Column(
                 Modifier
@@ -178,7 +230,7 @@ fun ReadScreen(
                 Gap(4)
                 MutedText(
                     if (selectedStars > 0) "Your rating: $selectedStars ★"
-                    else "Tap stars to submit your feedback (0–5 scale)",
+                    else "Tap stars to submit your feedback (1–5 scale)",
                     12.sp
                 )
                 Gap(8)
@@ -198,10 +250,8 @@ fun ReadScreen(
                 AmberButton(
                     text = if (work.userRating > 0) "Update rating" else "Submit rating",
                     onClick = {
-                        if (selectedStars > 0) {
-                            if (viewModel != null) {
-                                viewModel.submitRating(work.id, selectedStars)
-                            }
+                        if (selectedStars in 1..5) {
+                            viewModel?.submitRating(work.id, selectedStars)
                             Toast.makeText(context, "Rating submitted! Thank you.", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, "Please select at least 1 star.", Toast.LENGTH_SHORT).show()
@@ -213,7 +263,7 @@ fun ReadScreen(
         }
 
         // Actions (Share, Visibility Toggle, Delete)
-        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlineButton(
                 text = "Share & Export ↗",
                 onClick = {
@@ -222,11 +272,15 @@ fun ReadScreen(
                         putExtra(Intent.EXTRA_TEXT, "${work.title}\n\n${work.body}\n\n- via WriteDraw App")
                         type = "text/plain"
                     }
-                    context.startActivity(Intent.createChooser(sendIntent, "Export work"))
+                    try {
+                        context.startActivity(Intent.createChooser(sendIntent, "Export work"))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No share app available on this device.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             )
 
-            if (isOwner && viewModel != null) {
+            if (isOwner) {
                 OutlineButton(
                     text = if (work.visibility == "PRIVATE") "Publish to Community Feed 🌐" else "Move to Private Vault 🔒",
                     onClick = {
@@ -252,9 +306,7 @@ fun ReadScreen(
             cancelLabel = "Cancel",
             onConfirm = {
                 showDeleteConfirm = false
-                if (viewModel != null) {
-                    viewModel.deleteWork(work.id)
-                }
+                viewModel?.deleteWork(work.id)
                 onBack()
             },
             onDismiss = { showDeleteConfirm = false }

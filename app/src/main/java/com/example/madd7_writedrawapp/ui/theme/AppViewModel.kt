@@ -13,8 +13,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class AppViewModel(application: Application, context: Context = application) : AndroidViewModel(application) {
-    private val repository = AppRepository(context)
+class AppViewModel(
+    application: Application,
+    context: Context = application,
+    private val repository: WriteDrawRepository = AppRepository(context)
+) : AndroidViewModel(application) {
 
     private val savedUser = repository.getSavedUser()
 
@@ -56,13 +59,17 @@ class AppViewModel(application: Application, context: Context = application) : A
             is Screen.Prompts -> 1
             is Screen.Feed -> 2
             is Screen.Streak -> 3
-            is Screen.MyStudio -> 0 // Or keep prior tab highlight
+            is Screen.MyStudio -> 0
             else -> 0
         }
 
     // Navigation Actions
     fun navigateTo(screen: Screen) {
         _navStack.value = _navStack.value + screen
+    }
+
+    fun replaceRoot(screen: Screen) {
+        _navStack.value = listOf(screen)
     }
 
     fun popBack(): Boolean {
@@ -84,10 +91,28 @@ class AppViewModel(application: Application, context: Context = application) : A
         _navStack.value = listOf(targetScreen)
     }
 
+    fun clearAuthError() {
+        if (_authState.value is AuthState.Error) {
+            _authState.value = if (_currentUser.value != null) {
+                AuthState.LoggedIn(_currentUser.value!!)
+            } else {
+                AuthState.LoggedOut
+            }
+        }
+    }
+
+    fun setAuthError(message: String) {
+        _authState.value = AuthState.Error(message)
+    }
+
     // Preferences
     fun updatePreferences(newPrefs: UserPreferences) {
-        _userPreferences.value = newPrefs
-        repository.savePreferences(newPrefs)
+        val normalized = newPrefs.copy(
+            reminderTime = ReminderTimeNormalizer.normalize(newPrefs.reminderTime),
+            defaultVisibility = if (newPrefs.defaultVisibility == "PUBLIC") "PUBLIC" else "PRIVATE"
+        )
+        _userPreferences.value = normalized
+        repository.savePreferences(normalized)
     }
 
     // Prompts
@@ -133,18 +158,20 @@ class AppViewModel(application: Application, context: Context = application) : A
         val todayStr = SimpleDateFormat("MMMM dd", Locale.getDefault()).format(Date())
         val user = _currentUser.value
         val authorHandle = user?.handle ?: "@creator"
-        val avatarLetter = user?.avatarLetter ?: (user?.displayName?.firstOrNull()?.uppercase() ?: "C")
+        val avatarLetter = user?.avatarLetter?.ifBlank { null }
+            ?: AuthValidator.avatarLetterFor(user?.displayName ?: "Creator")
+        val normalizedVisibility = if (visibility == "PUBLIC") "PUBLIC" else "PRIVATE"
         val newWork = WorkItem(
             id = "work_" + UUID.randomUUID().toString().take(8),
             author = authorHandle,
             authorAvatarLetter = avatarLetter,
-            title = title.ifBlank { "Untitled Work" },
+            title = title.trim().ifBlank { "Untitled Work" },
             body = body,
             drawingData = drawingData,
             promptTitle = promptTitle,
             promptCategory = promptCategory,
             timestamp = todayStr,
-            visibility = visibility,
+            visibility = normalizedVisibility,
             ratingSum = 0,
             ratingCount = 0,
             userRating = 0,
@@ -158,6 +185,7 @@ class AppViewModel(application: Application, context: Context = application) : A
     }
 
     fun updateWorkVisibility(workId: String, newVisibility: String) {
+        if (newVisibility != "PRIVATE" && newVisibility != "PUBLIC") return
         val newList = _works.value.map {
             if (it.id == workId) it.copy(visibility = newVisibility) else it
         }
@@ -172,21 +200,20 @@ class AppViewModel(application: Application, context: Context = application) : A
     }
 
     fun submitRating(workId: String, stars: Int) {
+        if (stars !in 1..5) return
         val newList = _works.value.map { work ->
             if (work.id == workId) {
                 val previousUserRating = work.userRating
                 if (previousUserRating == 0) {
-                    // First time rating by this user
                     work.copy(
                         ratingSum = work.ratingSum + stars,
                         ratingCount = work.ratingCount + 1,
                         userRating = stars
                     )
                 } else {
-                    // Updating rating
                     val diff = stars - previousUserRating
                     work.copy(
-                        ratingSum = work.ratingSum + diff,
+                        ratingSum = (work.ratingSum + diff).coerceAtLeast(0),
                         userRating = stars
                     )
                 }
@@ -301,10 +328,12 @@ class AppViewModel(application: Application, context: Context = application) : A
 
     fun updateProfile(displayName: String, handle: String) {
         val current = _currentUser.value ?: return
+        val normalizedName = AuthValidator.normalizeDisplayName(displayName, fallback = current.displayName)
+        val normalizedHandle = AuthValidator.normalizeHandle(handle, fallback = current.handle)
         val updated = current.copy(
-            displayName = displayName.ifBlank { current.displayName },
-            handle = (if (handle.startsWith("@")) handle else "@$handle").ifBlank { current.handle },
-            avatarLetter = displayName.firstOrNull()?.uppercase() ?: current.avatarLetter
+            displayName = normalizedName,
+            handle = normalizedHandle,
+            avatarLetter = AuthValidator.avatarLetterFor(normalizedName, fallback = current.avatarLetter)
         )
         _currentUser.value = updated
         _authState.value = AuthState.LoggedIn(updated)

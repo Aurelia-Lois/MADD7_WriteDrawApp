@@ -15,17 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,22 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.madd7_writedrawapp.Amber
-import com.example.madd7_writedrawapp.AmberSoft
 import com.example.madd7_writedrawapp.CardDark
 import com.example.madd7_writedrawapp.CardWhite
-import com.example.madd7_writedrawapp.WriteDrawTheme
 import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
 import com.example.madd7_writedrawapp.Muted
-import com.example.madd7_writedrawapp.StrokeC
+import com.example.madd7_writedrawapp.AmberSoft
+import com.example.madd7_writedrawapp.WriteDrawTheme
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -79,10 +72,13 @@ fun WriteScreen(
     var body by remember { mutableStateOf(existingDraft?.body ?: "") }
     var attachments by remember { mutableStateOf(existingDraft?.attachments ?: emptyList()) }
 
-    // Timer State (30 minutes initial default)
-    var remainingSeconds by remember { mutableIntStateOf(1800) }
+    val totalDurationMinutes = existingDraft?.durationMinutes ?: 30
+    val totalDurationSeconds = totalDurationMinutes * 60
+    var remainingSeconds by remember {
+        mutableIntStateOf((totalDurationSeconds - (existingDraft?.elapsedSeconds ?: 0)).coerceAtLeast(0))
+    }
     var isTimerRunning by remember { mutableStateOf(false) }
-    var timerFinishedAlertShown by remember { mutableStateOf(false) }
+    var timerFinishedAlertShown by remember { mutableStateOf(remainingSeconds == 0) }
 
     // Modals state
     var showUnsavedDialog by remember { mutableStateOf(false) }
@@ -99,10 +95,10 @@ fun WriteScreen(
     val charCount = body.length
 
     // Timer countdown effect
-    LaunchedEffect(isTimerRunning, remainingSeconds) {
-        if (isTimerRunning && remainingSeconds > 0) {
+    LaunchedEffect(isTimerRunning) {
+        while (isTimerRunning && remainingSeconds > 0) {
             delay(1000L)
-            remainingSeconds -= 1
+            remainingSeconds = (remainingSeconds - 1).coerceAtLeast(0)
             if (remainingSeconds == 0 && !timerFinishedAlertShown) {
                 isTimerRunning = false
                 timerFinishedAlertShown = true
@@ -116,7 +112,7 @@ fun WriteScreen(
         val currentState = "$title|$description|$body|${attachments.size}"
         if (currentState != lastSavedState) {
             isAutoSaved = false
-            delay(5000L) // Auto-save after 5 seconds of inactivity
+            delay(5000L)
             viewModel?.saveDraft(
                 DraftItem(
                     id = draftKey,
@@ -126,8 +122,8 @@ fun WriteScreen(
                     description = description,
                     body = body,
                     attachments = attachments,
-                    durationMinutes = 30,
-                    elapsedSeconds = 1800 - remainingSeconds
+                    durationMinutes = totalDurationMinutes,
+                    elapsedSeconds = (totalDurationSeconds - remainingSeconds).coerceAtLeast(0)
                 )
             )
             lastSavedState = currentState
@@ -142,30 +138,30 @@ fun WriteScreen(
         if (uri != null) {
             var fileName = "attachment"
             var fileSize = 0L
-            val mimeType = context.contentResolver.getType(uri) ?: ""
-
-            // Validate MIME type
-            if (!mimeType.contains("image/jpeg") && !mimeType.contains("image/png") && !mimeType.contains("pdf")) {
-                Toast.makeText(context, "Please select a JPG, PNG, or PDF file.", Toast.LENGTH_SHORT).show()
-                return@rememberLauncherForActivityResult
-            }
+            val mimeType = context.contentResolver.getType(uri)
 
             context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) fileName = cursor.getString(nameIdx)
+                    if (nameIdx >= 0) fileName = cursor.getString(nameIdx) ?: "attachment"
                     if (sizeIdx >= 0) fileSize = cursor.getLong(sizeIdx)
                 }
             }
 
-            // Validate file size (10 MB = 10 * 1024 * 1024 bytes)
-            if (fileSize > 10 * 1024 * 1024) {
+            if (!AttachmentValidator.isSupportedMimeOrExtension(mimeType, fileName)) {
+                Toast.makeText(context, "Please select a JPG, PNG, or PDF file.", Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
+
+            if (!AttachmentValidator.isWithinSizeLimit(fileSize)) {
                 Toast.makeText(context, "File size exceeds 10 MB limit.", Toast.LENGTH_SHORT).show()
                 return@rememberLauncherForActivityResult
             }
 
-            val prefix = if (mimeType.contains("pdf")) "📄 " else "🖼️ "
+            val isPdf = (mimeType?.contains("pdf", ignoreCase = true) == true) ||
+                fileName.endsWith(".pdf", ignoreCase = true)
+            val prefix = if (isPdf) "📄 " else "🖼️ "
             attachments = attachments + "$prefix$fileName"
         }
     }
@@ -325,8 +321,8 @@ fun WriteScreen(
                             description = description,
                             body = body,
                             attachments = attachments,
-                            durationMinutes = 30,
-                            elapsedSeconds = 1800 - remainingSeconds
+                            durationMinutes = totalDurationMinutes,
+                            elapsedSeconds = (totalDurationSeconds - remainingSeconds).coerceAtLeast(0)
                         )
                     )
                     lastSavedState = "$title|$description|$body|${attachments.size}"
@@ -382,13 +378,12 @@ fun WriteScreen(
                     attachments = attachments
                 ) ?: WorkItem(
                     id = "work_temp",
-                    author = "@joy",
+                    author = "@creator",
                     title = title.ifBlank { "Untitled Writing" },
                     body = body,
                     timestamp = "Today",
                     visibility = visibility
                 )
-                // Remove draft if saved as work
                 viewModel?.deleteDraft(draftKey)
                 createdWorkId = newWork.id
                 savedWorkVisibility = visibility

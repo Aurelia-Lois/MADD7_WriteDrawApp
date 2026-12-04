@@ -8,7 +8,7 @@ import kotlin.coroutines.resume
 
 /**
  * FirebaseAuthApiService.kt
- * 
+ *
  * LAB ACT 5: API INTEGRATION IN ANDROID STUDIO
  * --------------------------------------------
  * This service implements external cloud API integration using Firebase Authentication
@@ -41,13 +41,17 @@ class FirebaseAuthApiService(
         handle: String,
         displayName: String
     ): AuthResult {
-        if (email.isBlank() || password.length < 6) {
-            return AuthResult.Error("Password must be at least 6 characters.")
+        val validationError = AuthValidator.validateRegister(email, password, handle, displayName)
+        if (validationError != null) {
+            return AuthResult.Error(validationError)
         }
         val normalizedEmail = email.trim().lowercase()
-        val formattedHandle = if (handle.startsWith("@")) handle.trim() else "@${handle.trim()}"
-        val name = displayName.ifBlank { "Creator" }
-        val letter = name.firstOrNull()?.uppercase() ?: "C"
+        val formattedHandle = AuthValidator.normalizeHandle(
+            handle,
+            fallback = "@" + normalizedEmail.substringBefore("@")
+        )
+        val name = AuthValidator.normalizeDisplayName(displayName)
+        val letter = AuthValidator.avatarLetterFor(name)
 
         return suspendCancellableCoroutine { continuation ->
             auth.createUserWithEmailAndPassword(normalizedEmail, password)
@@ -62,7 +66,7 @@ class FirebaseAuthApiService(
                         val newUser = User(
                             id = firebaseUser.uid,
                             email = normalizedEmail,
-                            handle = formattedHandle.ifBlank { "@user" },
+                            handle = formattedHandle,
                             displayName = name,
                             avatarLetter = letter,
                             streakCount = 1
@@ -107,8 +111,9 @@ class FirebaseAuthApiService(
      * 3. Retrieves fresh ID Token and persists session.
      */
     override suspend fun login(email: String, password: String): AuthResult {
-        if (email.isBlank() || password.isBlank()) {
-            return AuthResult.Error("Email and password are required.")
+        val validationError = AuthValidator.validateLogin(email, password)
+        if (validationError != null) {
+            return AuthResult.Error(validationError)
         }
         val normalizedEmail = email.trim().lowercase()
 
@@ -119,11 +124,18 @@ class FirebaseAuthApiService(
                     if (firebaseUser != null) {
                         firestore.collection("users").document(firebaseUser.uid).get()
                             .addOnSuccessListener { doc ->
-                                val handle = doc.getString("handle") ?: ("@" + normalizedEmail.substringBefore("@"))
-                                val displayName = doc.getString("displayName")
-                                    ?: (firebaseUser.displayName ?: normalizedEmail.substringBefore("@").replaceFirstChar { it.uppercase() })
+                                val fallbackHandle = AuthValidator.normalizeHandle(normalizedEmail.substringBefore("@"))
+                                val handle = AuthValidator.normalizeHandle(
+                                    doc.getString("handle") ?: fallbackHandle,
+                                    fallback = fallbackHandle
+                                )
+                                val displayName = AuthValidator.normalizeDisplayName(
+                                    doc.getString("displayName")
+                                        ?: firebaseUser.displayName
+                                        ?: normalizedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                                )
                                 val avatarLetter = doc.getString("avatarLetter")
-                                    ?: (displayName.firstOrNull()?.uppercase() ?: "U")
+                                    ?: AuthValidator.avatarLetterFor(displayName, fallback = "U")
                                 val streakCount = doc.getLong("streakCount")?.toInt() ?: 1
 
                                 val user = User(
@@ -145,13 +157,16 @@ class FirebaseAuthApiService(
                                 }
                             }
                             .addOnFailureListener {
-                                val name = firebaseUser.displayName ?: normalizedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                                val name = AuthValidator.normalizeDisplayName(
+                                    firebaseUser.displayName
+                                        ?: normalizedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                                )
                                 val user = User(
                                     id = firebaseUser.uid,
                                     email = normalizedEmail,
-                                    handle = "@" + normalizedEmail.substringBefore("@"),
+                                    handle = AuthValidator.normalizeHandle(normalizedEmail.substringBefore("@")),
                                     displayName = name,
-                                    avatarLetter = name.firstOrNull()?.uppercase() ?: "U",
+                                    avatarLetter = AuthValidator.avatarLetterFor(name, fallback = "U"),
                                     streakCount = 1
                                 )
                                 val token = AuthToken(accessToken = "fb_token_${firebaseUser.uid}", refreshToken = "fb_token_${firebaseUser.uid}")
@@ -178,9 +193,12 @@ class FirebaseAuthApiService(
      * API Integration Process: Google Sign-In with Credential Manager
      * 1. Receives Google ID Token from Android Credential Manager flow.
      * 2. Exchanges ID Token for Firebase Auth credential via `GoogleAuthProvider.getCredential()`.
-     * 3. Syncs Google user profile to Cloud Firestore `users/{uid}`.
+     * 3. Fetches existing user document (preserving handle & streakCount) or creates a new profile in Firestore `users/{uid}`.
      */
     override suspend fun signInWithGoogle(idToken: String): AuthResult {
+        if (idToken.isBlank()) {
+            return AuthResult.Error("Google ID token is missing.")
+        }
         return suspendCancellableCoroutine { continuation ->
             val credential = com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)
             auth.signInWithCredential(credential)
@@ -188,34 +206,66 @@ class FirebaseAuthApiService(
                     val firebaseUser = authResult.user
                     if (firebaseUser != null) {
                         val email = firebaseUser.email ?: ""
-                        val displayName = firebaseUser.displayName ?: "Google User"
-                        val handle = "@" + email.substringBefore("@").lowercase()
-                        val avatarLetter = displayName.firstOrNull()?.uppercase() ?: "G"
-
-                        val user = User(
-                            id = firebaseUser.uid,
-                            email = email,
-                            handle = handle,
-                            displayName = displayName,
-                            avatarLetter = avatarLetter,
-                            streakCount = 1
+                        val defaultName = AuthValidator.normalizeDisplayName(firebaseUser.displayName ?: "Google User")
+                        val defaultHandle = AuthValidator.normalizeHandle(
+                            email.substringBefore("@").lowercase(),
+                            fallback = "@googleuser"
                         )
+                        val defaultLetter = AuthValidator.avatarLetterFor(defaultName, fallback = "G")
 
-                        val userMap = hashMapOf(
-                            "id" to user.id,
-                            "email" to user.email,
-                            "handle" to user.handle,
-                            "displayName" to user.displayName,
-                            "avatarLetter" to user.avatarLetter,
-                            "streakCount" to user.streakCount
-                        )
-                        firestore.collection("users").document(firebaseUser.uid).set(userMap)
-
-                        val token = AuthToken(accessToken = idToken, refreshToken = idToken)
-                        sessionManager.saveSession(user, token)
-                        if (continuation.isActive) {
-                            continuation.resume(AuthResult.Success(user, token))
-                        }
+                        val docRef = firestore.collection("users").document(firebaseUser.uid)
+                        docRef.get()
+                            .addOnSuccessListener { doc ->
+                                val user = if (doc.exists()) {
+                                    User(
+                                        id = firebaseUser.uid,
+                                        email = doc.getString("email") ?: email,
+                                        handle = AuthValidator.normalizeHandle(doc.getString("handle") ?: defaultHandle, defaultHandle),
+                                        displayName = AuthValidator.normalizeDisplayName(doc.getString("displayName") ?: defaultName),
+                                        avatarLetter = doc.getString("avatarLetter") ?: defaultLetter,
+                                        streakCount = doc.getLong("streakCount")?.toInt() ?: 1
+                                    )
+                                } else {
+                                    val newUser = User(
+                                        id = firebaseUser.uid,
+                                        email = email,
+                                        handle = defaultHandle,
+                                        displayName = defaultName,
+                                        avatarLetter = defaultLetter,
+                                        streakCount = 1
+                                    )
+                                    val userMap = hashMapOf(
+                                        "id" to newUser.id,
+                                        "email" to newUser.email,
+                                        "handle" to newUser.handle,
+                                        "displayName" to newUser.displayName,
+                                        "avatarLetter" to newUser.avatarLetter,
+                                        "streakCount" to newUser.streakCount
+                                    )
+                                    docRef.set(userMap)
+                                    newUser
+                                }
+                                val token = AuthToken(accessToken = idToken, refreshToken = idToken)
+                                sessionManager.saveSession(user, token)
+                                if (continuation.isActive) {
+                                    continuation.resume(AuthResult.Success(user, token))
+                                }
+                            }
+                            .addOnFailureListener {
+                                val user = User(
+                                    id = firebaseUser.uid,
+                                    email = email,
+                                    handle = defaultHandle,
+                                    displayName = defaultName,
+                                    avatarLetter = defaultLetter,
+                                    streakCount = 1
+                                )
+                                val token = AuthToken(accessToken = idToken, refreshToken = idToken)
+                                sessionManager.saveSession(user, token)
+                                if (continuation.isActive) {
+                                    continuation.resume(AuthResult.Success(user, token))
+                                }
+                            }
                     } else {
                         if (continuation.isActive) {
                             continuation.resume(AuthResult.Error("Google Sign-In returned null user."))
@@ -235,8 +285,9 @@ class FirebaseAuthApiService(
      * 1. Calls Firebase Auth `sendPasswordResetEmail()` API to send password recovery instructions.
      */
     override suspend fun sendPasswordResetEmail(email: String): AuthResult {
-        if (email.isBlank()) {
-            return AuthResult.Error("Please enter your email address.")
+        val validationError = AuthValidator.validatePasswordReset(email)
+        if (validationError != null) {
+            return AuthResult.Error(validationError)
         }
         val normalizedEmail = email.trim().lowercase()
         return suspendCancellableCoroutine { continuation ->
@@ -259,6 +310,7 @@ class FirebaseAuthApiService(
         return suspendCancellableCoroutine { continuation ->
             firestore.collection("users").document(userId).get()
                 .addOnSuccessListener { doc ->
+                    if (!continuation.isActive) return@addOnSuccessListener
                     if (doc.exists()) {
                         val user = User(
                             id = doc.getString("id") ?: userId,
@@ -274,7 +326,9 @@ class FirebaseAuthApiService(
                     }
                 }
                 .addOnFailureListener {
-                    continuation.resume(sessionManager.getSavedUser())
+                    if (continuation.isActive) {
+                        continuation.resume(sessionManager.getSavedUser())
+                    }
                 }
         }
     }
@@ -293,6 +347,13 @@ class FirebaseAuthApiService(
             )
             firestore.collection("users").document(uid).set(userMap)
                 .addOnSuccessListener {
+                    sessionManager.saveSession(
+                        user,
+                        AuthToken(
+                            accessToken = sessionManager.getAccessToken() ?: "fb_token_$uid",
+                            refreshToken = sessionManager.getAccessToken() ?: "fb_token_$uid"
+                        )
+                    )
                     if (firebaseUser != null && user.displayName.isNotBlank()) {
                         val profileUpdates = UserProfileChangeRequest.Builder()
                             .setDisplayName(user.displayName)
@@ -305,5 +366,10 @@ class FirebaseAuthApiService(
                     if (continuation.isActive) continuation.resume(false)
                 }
         }
+    }
+
+    override fun logout() {
+        auth.signOut()
+        sessionManager.clearSession()
     }
 }

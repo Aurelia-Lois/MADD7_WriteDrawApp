@@ -2,7 +2,6 @@ package com.example.madd7_writedrawapp.ui.theme
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,9 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,13 +33,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.madd7_writedrawapp.Amber
-import com.example.madd7_writedrawapp.AmberSoft
 import com.example.madd7_writedrawapp.CardDark
 import com.example.madd7_writedrawapp.CardWhite
 import com.example.madd7_writedrawapp.ChipBg
 import com.example.madd7_writedrawapp.Ink
 import com.example.madd7_writedrawapp.Muted
-import com.example.madd7_writedrawapp.StrokeC
 import com.example.madd7_writedrawapp.WriteDrawTheme
 
 @Composable
@@ -55,7 +50,7 @@ fun MyStudioScreen(
     onViewWork: (WorkItem) -> Unit = {}
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(initialTab) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     val defaultDrafts = listOf(
         DraftItem(
@@ -73,9 +68,9 @@ fun MyStudioScreen(
     )
     val defaultWorks = listOf(
         WorkItem(
-            id = "work_maya",
-            author = "@joy",
-            authorAvatarLetter = "J",
+            id = "work_creator",
+            author = "@creator",
+            authorAvatarLetter = "C",
             title = Sample.maya.title,
             body = Sample.maya.body,
             promptTitle = Sample.DAILY_PROMPT,
@@ -107,7 +102,7 @@ fun MyStudioScreen(
     val displayName = currentUser?.displayName ?: "Creator"
     val avatarLetter = currentUser?.avatarLetter ?: (displayName.firstOrNull()?.uppercase() ?: "C")
 
-    val myWorks = works.filter { it.author == userHandle || it.author == "@joy" }
+    val myWorks = works.filter { it.author == userHandle }
     val privateVaultWorks = myWorks.filter { it.visibility == "PRIVATE" }
     val publishedWorks = myWorks.filter { it.visibility == "PUBLIC" }
 
@@ -213,7 +208,6 @@ fun MyStudioScreen(
         // Tab Content
         when (selectedTab) {
             0 -> {
-                // Drafts Tab
                 if (drafts.isEmpty()) {
                     EmptyStudioCard("✏️", "No drafts in progress", "Start a writing or drawing prompt to create your first draft.")
                 } else {
@@ -256,7 +250,6 @@ fun MyStudioScreen(
                 }
             }
             1 -> {
-                // Private Vault Tab
                 if (privateVaultWorks.isEmpty()) {
                     EmptyStudioCard("🔒", "Your Vault is empty", "Save works privately to keep them stored securely in your personal vault.")
                 } else {
@@ -275,7 +268,6 @@ fun MyStudioScreen(
                 }
             }
             else -> {
-                // Published Tab
                 if (publishedWorks.isEmpty()) {
                     EmptyStudioCard("🌐", "No published works yet", "Publish your creations to the community feed to receive feedback.")
                 } else {

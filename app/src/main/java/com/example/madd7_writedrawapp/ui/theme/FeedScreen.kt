@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +52,12 @@ fun FeedScreen(
     onShare: (WorkItem) -> Unit = {}
 ) {
     var selectedCategory by remember { mutableStateOf("All") }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOrder by remember { mutableStateOf("For you") }
+
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val defaultPublicWorks = remember {
         listOf(
@@ -87,10 +98,13 @@ fun FeedScreen(
         defaultPublicWorks
     }
 
-    // Filter ONLY public works & category
-    val publicWorks = worksList.filter { work ->
-        work.visibility == "PUBLIC" &&
-                (selectedCategory == "All" || (work.promptCategory ?: "Writing").equals(selectedCategory, ignoreCase = true))
+    val publicWorks = remember(worksList, searchQuery, selectedCategory, sortOrder) {
+        FeedFilter.filterAndSort(
+            works = worksList,
+            query = searchQuery,
+            category = selectedCategory,
+            sortOrder = sortOrder
+        )
     }
 
     Column(
@@ -104,19 +118,72 @@ fun FeedScreen(
                 "Made & shared", Modifier.weight(1f),
                 color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
-            CircleIconButton("🔍", onSearch)
+            CircleIconButton("🔍") {
+                showSearchBar = !showSearchBar
+                if (!showSearchBar) {
+                    searchQuery = ""
+                }
+                onSearch()
+            }
         }
         Gap(2)
         MutedText("Small moments. Different ways of seeing.")
+
+        if (showSearchBar) {
+            Gap(12)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .panel(CardWhite, 16.dp, bordered = true)
+                    .padding(start = 14.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🔍")
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Search works, authors, or prompts", fontSize = 14.sp, color = Muted) },
+                    singleLine = true,
+                    colors = transparentFieldColors(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    })
+                )
+                if (searchQuery.isNotEmpty()) {
+                    Text(
+                        "✕",
+                        color = Muted,
+                        fontSize = 16.sp,
+                        modifier = Modifier
+                            .clickable { searchQuery = "" }
+                            .padding(8.dp)
+                    )
+                }
+            }
+        }
+
         Gap(14)
         ChipRow { category ->
             selectedCategory = category
             onChip(category)
         }
         Gap(16)
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             LinkText("DISCOVER PUBLIC WORK", 11.sp, Modifier.weight(1f), Muted)
-            LinkText("For you ⌄", 12.sp, color = Ink)
+            LinkText(
+                "$sortOrder ⌄",
+                12.sp,
+                color = Ink,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        sortOrder = if (sortOrder == "For you") "Top rated" else "For you"
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
         }
         Gap(10)
 
@@ -133,7 +200,8 @@ fun FeedScreen(
                 Heading("No public works found", 18.sp)
                 Gap(4)
                 MutedText(
-                    "Be the first to share a piece with the community feed!",
+                    if (searchQuery.isNotBlank()) "No public works matched \"$searchQuery\"."
+                    else "Be the first to share a piece with the community feed!",
                     13.sp
                 )
             }
@@ -159,12 +227,12 @@ fun FeedScreen(
                     Gap(14)
 
                     if (isDrawing) {
-                        Box(
-                            Modifier
+                        DrawingPreviewCanvas(
+                            drawingData = work.drawingData,
+                            modifier = Modifier
                                 .fillMaxWidth()
                                 .height(130.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(ArtBrush)
                         )
                         Gap(12)
                     }
@@ -185,7 +253,11 @@ fun FeedScreen(
                     Gap(10)
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LinkText(if (isDrawing) "View & rate artwork →" else "Read & rate →", modifier = Modifier.weight(1f).padding(4.dp), color = Ink)
+                        LinkText(
+                            if (isDrawing) "View & rate artwork →" else "Read & rate →",
+                            modifier = Modifier.weight(1f).padding(4.dp),
+                            color = Ink
+                        )
                         LinkText("↗", 16.sp)
                     }
                 }
