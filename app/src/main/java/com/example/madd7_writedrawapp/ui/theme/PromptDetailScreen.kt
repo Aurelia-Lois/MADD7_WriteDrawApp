@@ -1,5 +1,8 @@
 package com.example.madd7_writedrawapp.ui.theme
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,16 +106,21 @@ fun PromptDetailScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .height(150.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(BannerBrush)
             ) {
+                Image(
+                    painter = painterResource(id = prompt.coverResId),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
                 Text(
                     "${prompt.category.uppercase()} PROMPT",
                     modifier = Modifier
                         .padding(12.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
+                        .background(Color.White.copy(alpha = 0.9f))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold
                 )
@@ -124,7 +132,7 @@ fun PromptDetailScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${prompt.durationMinutes} MIN",
+                    practiceCountdown(prompt.durationMinutes),
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color.White)

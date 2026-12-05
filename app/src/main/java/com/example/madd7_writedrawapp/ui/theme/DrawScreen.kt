@@ -121,12 +121,12 @@ fun DrawScreen(
     )
 
     // Timer State
-    val totalDurationMinutes = existingDraft?.durationMinutes ?: 20
+    val totalDurationMinutes = existingDraft?.durationMinutes ?: listOf(720, 1440).random()
     val totalDurationSeconds = totalDurationMinutes * 60
     var remainingSeconds by remember {
         mutableIntStateOf((totalDurationSeconds - (existingDraft?.elapsedSeconds ?: 0)).coerceAtLeast(0))
     }
-    var isTimerRunning by remember { mutableStateOf(false) }
+    var isTimerRunning by remember { mutableStateOf(true) }
     var timerFinishedAlertShown by remember { mutableStateOf(remainingSeconds == 0) }
 
     // Modals & Save State
@@ -183,9 +183,10 @@ fun DrawScreen(
         }
     }
 
-    val minutes = remainingSeconds / 60
+    val hours = remainingSeconds / 3600
+    val minutes = (remainingSeconds % 3600) / 60
     val seconds = remainingSeconds % 60
-    val timeFormatted = String.format("%02d:%02d", minutes, seconds)
+    val timeFormatted = String.format("%02d:%02d:%02d", hours, minutes, seconds)
 
     fun serializeDrawingData(): String {
         return DrawingSerializer.serialize(pathsStack)

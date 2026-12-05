@@ -63,6 +63,12 @@ fun WriteScreen(
     } else {
         emptyList()
     }
+    val prompts = if (viewModel != null) {
+        val p by viewModel.prompts.collectAsState()
+        p
+    } else {
+        emptyList()
+    }
     val existingDraft = remember(draftId) { drafts.find { it.id == draftId } }
 
     var draftKey by remember { mutableStateOf(existingDraft?.id ?: UUID.randomUUID().toString()) }
@@ -72,12 +78,16 @@ fun WriteScreen(
     var body by remember { mutableStateOf(existingDraft?.body ?: "") }
     var attachments by remember { mutableStateOf(existingDraft?.attachments ?: emptyList()) }
 
-    val totalDurationMinutes = existingDraft?.durationMinutes ?: 30
+    val matchedPrompt = prompts.find { it.title == (existingDraft?.promptTitle ?: initialPrompt) }
+    val totalDurationMinutes = resolvePracticeDurationMinutes(
+        draftDurationMinutes = existingDraft?.durationMinutes,
+        promptDurationMinutes = matchedPrompt?.durationMinutes
+    )
     val totalDurationSeconds = totalDurationMinutes * 60
     var remainingSeconds by remember {
         mutableIntStateOf((totalDurationSeconds - (existingDraft?.elapsedSeconds ?: 0)).coerceAtLeast(0))
     }
-    var isTimerRunning by remember { mutableStateOf(false) }
+    var isTimerRunning by remember { mutableStateOf(true) }
     var timerFinishedAlertShown by remember { mutableStateOf(remainingSeconds == 0) }
 
     // Modals state
@@ -166,9 +176,7 @@ fun WriteScreen(
         }
     }
 
-    val minutes = remainingSeconds / 60
-    val seconds = remainingSeconds % 60
-    val timeFormatted = String.format("%02d:%02d", minutes, seconds)
+    val timeFormatted = formatPracticeCountdown(remainingSeconds)
 
     fun handleBack() {
         val currentState = "$title|$description|$body|${attachments.size}"

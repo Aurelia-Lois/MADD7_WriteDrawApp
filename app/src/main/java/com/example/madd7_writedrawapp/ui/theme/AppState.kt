@@ -19,7 +19,8 @@ data class Prompt(
     val difficulty: String, // "Beginner", "Intermediate", "Advanced"
     val instructions: String,
     val isSaved: Boolean = false,
-    val activeEntriesCount: Int = 0
+    val activeEntriesCount: Int = 0,
+    val coverResId: Int = com.example.madd7_writedrawapp.R.drawable.cover_feeling
 )
 
 data class WorkItem(
@@ -29,6 +30,7 @@ data class WorkItem(
     val title: String,
     val body: String,
     val drawingData: String? = null,
+    val imageResId: Int? = null,
     val promptTitle: String? = null,
     val promptCategory: String? = null,
     val timestamp: String,

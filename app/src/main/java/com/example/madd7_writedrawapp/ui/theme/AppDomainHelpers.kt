@@ -1,6 +1,7 @@
 package com.example.madd7_writedrawapp.ui.theme
 
 import kotlin.math.roundToInt
+import java.util.Locale
 
 /**
  * Shared validation and normalization helpers for authentication and profile data.
@@ -91,6 +92,52 @@ object ReminderTimeNormalizer {
     }
 }
 
+fun formatDuration24h(minutes: Int): String {
+    return when {
+        minutes >= 1440 -> "24:00"
+        minutes >= 720 -> "12:00"
+        else -> String.format(Locale.getDefault(), "%02d:00", minutes / 60)
+    }
+}
+
+/** Draft duration wins when resuming; otherwise use the prompt, then 12 hours. */
+fun resolvePracticeDurationMinutes(
+    draftDurationMinutes: Int?,
+    promptDurationMinutes: Int?,
+    fallbackMinutes: Int = 720
+): Int = draftDurationMinutes ?: promptDurationMinutes ?: fallbackMinutes
+
+fun formatPracticeCountdown(remainingSeconds: Int): String {
+    val safe = remainingSeconds.coerceAtLeast(0)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    val seconds = safe % 60
+    return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+}
+
+/** Countdown string the writing workspace shows for this practice length. */
+fun practiceCountdown(durationMinutes: Int, elapsedSeconds: Int = 0): String {
+    val remaining = (durationMinutes * 60 - elapsedSeconds).coerceAtLeast(0)
+    return formatPracticeCountdown(remaining)
+}
+
+private val legacyPromptMinutes = mapOf(
+    "prompt_daily" to 30,
+    "prompt_quiet" to 20,
+    "prompt_letter" to 15,
+    "prompt_window" to 30,
+    "prompt_sound" to 10
+)
+
+/**
+ * Older saved prompts stored 10–30 minute lengths. Those render as 00:00 in the
+ * library and no longer match the 12-hour or 24-hour practice clock.
+ */
+fun migratedPromptDuration(promptId: String, durationMinutes: Int, seedMinutes: Int?): Int {
+    if (seedMinutes == null) return durationMinutes
+    return if (legacyPromptMinutes[promptId] == durationMinutes) seedMinutes else durationMinutes
+}
+
 /**
  * Filtering logic for the Prompt Library screen.
  */
@@ -112,8 +159,8 @@ object PromptFilter {
             val matchesCategory = category == "All" || prompt.category.equals(category, ignoreCase = true)
 
             val matchesTime = when (timeFilter) {
-                "≤ 15 MIN" -> prompt.durationMinutes <= 15
-                "30 MIN" -> prompt.durationMinutes >= 30
+                "12:00" -> prompt.durationMinutes == 720
+                "24:00" -> prompt.durationMinutes == 1440
                 else -> true
             }
 
@@ -162,6 +209,10 @@ object FeedFilter {
     }
 }
 
+enum class StreakDayState { Done, Missed, Streak, Today }
+
+data class StreakDayItem(val dayNumber: String, val state: StreakDayState)
+
 /**
  * Streak milestone and user work statistics calculations.
  */
@@ -192,6 +243,33 @@ object StreakCalculator {
             totalPromptsCompleted = userWorks.count { !it.promptTitle.isNullOrBlank() },
             totalPublicWorks = userWorks.count { it.visibility == "PUBLIC" }
         )
+    }
+
+    fun generate30DayHistory(works: List<WorkItem>, userHandle: String, streakDays: Int): List<StreakDayItem> {
+        val todayCalendar = java.util.Calendar.getInstance()
+        val history = mutableListOf<StreakDayItem>()
+        val todayStr = java.text.SimpleDateFormat("MMMM dd", java.util.Locale.getDefault()).format(todayCalendar.time)
+        val userWorks = works.filter { it.author == userHandle }
+        val hasCompletedToday = userWorks.any { it.timestamp.equals(todayStr, ignoreCase = true) }
+
+        val formatDay = java.text.SimpleDateFormat("dd", java.util.Locale.getDefault())
+
+        for (i in 29 downTo 0) {
+            val cal = java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, -i)
+            }
+            val dayNumber = formatDay.format(cal.time)
+            val dateStr = java.text.SimpleDateFormat("MMMM dd", java.util.Locale.getDefault()).format(cal.time)
+            val isToday = (i == 0)
+
+            val state = when {
+                isToday -> if (hasCompletedToday || streakDays > 0) StreakDayState.Today else StreakDayState.Missed
+                i < streakDays || userWorks.any { it.timestamp.equals(dateStr, ignoreCase = true) } -> StreakDayState.Streak
+                else -> StreakDayState.Missed
+            }
+            history.add(StreakDayItem(dayNumber, state))
+        }
+        return history
     }
 }
 

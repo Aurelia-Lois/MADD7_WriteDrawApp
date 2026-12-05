@@ -35,16 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.madd7_writedrawapp.*
 
-private enum class Day { Done, Missed, Streak, Today }
-
-private val calendar = listOf(
-    "16" to Day.Done, "17" to Day.Done, "18" to Day.Missed, "19" to Day.Done, "20" to Day.Missed, "21" to Day.Done,
-    "22" to Day.Done, "23" to Day.Missed, "24" to Day.Missed, "25" to Day.Done, "26" to Day.Done, "27" to Day.Missed,
-    "28" to Day.Done, "29" to Day.Missed, "30" to Day.Done, "01" to Day.Done, "02" to Day.Done, "03" to Day.Missed,
-    "04" to Day.Done, "05" to Day.Missed, "06" to Day.Done, "07" to Day.Missed, "08" to Day.Missed, "09" to Day.Streak,
-    "10" to Day.Streak, "11" to Day.Streak, "12" to Day.Streak, "13" to Day.Streak, "14" to Day.Streak, "15" to Day.Today
-)
-
 @Composable
 fun StreakScreen(
     viewModel: AppViewModel? = null,
@@ -72,6 +62,10 @@ fun StreakScreen(
 
     val stats = remember(worksList, userHandle) {
         StreakCalculator.statsForUser(worksList, userHandle)
+    }
+
+    val dynamicCalendar = remember(worksList, userHandle, streakDays) {
+        StreakCalculator.generate30DayHistory(worksList, userHandle, streakDays)
     }
 
     var showSummaryDialog by remember { mutableStateOf(false) }
@@ -132,19 +126,16 @@ fun StreakScreen(
                 Gap(2)
                 MutedText("Practice history overview", 12.sp)
                 Gap(12)
-                calendar.chunked(6).forEach { week ->
+                dynamicCalendar.chunked(6).forEach { week ->
                     Row(Modifier.fillMaxWidth()) {
-                        week.forEach { (number, state) -> DayCell(number, state, Modifier.weight(1f)) }
+                        week.forEach { dayItem -> DayCell(dayItem.dayNumber, dayItem.state, Modifier.weight(1f)) }
                     }
                 }
                 Gap(10)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LegendDot(Color(0xFFF6F4EE), withBorder = true)
                     MutedText("Missed", 12.sp, Modifier.padding(start = 6.dp))
-                    Spacer(Modifier.width(14.dp))
-                    LegendDot(AmberSoft)
-                    MutedText("Completed", 12.sp, Modifier.padding(start = 6.dp))
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(16.dp))
                     LegendDot(Amber)
                     MutedText("Streak", 12.sp, Modifier.padding(start = 6.dp))
                 }
@@ -181,20 +172,19 @@ fun StreakScreen(
 }
 
 @Composable
-private fun DayCell(number: String, state: Day, modifier: Modifier) {
+private fun DayCell(number: String, state: StreakDayState, modifier: Modifier) {
     Column(modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val base = Modifier.size(34.dp).clip(CircleShape)
         val circle = when (state) {
-            Day.Done -> base.background(AmberSoft)
-            Day.Missed -> base.background(Color(0xFFF6F4EE)).border(1.dp, StrokeC, CircleShape)
-            Day.Streak -> base.background(Amber)
-            Day.Today -> base.background(Amber).border(2.dp, Ink, CircleShape)
+            StreakDayState.Done, StreakDayState.Streak -> base.background(Amber)
+            StreakDayState.Missed -> base.background(Color(0xFFF6F4EE)).border(1.dp, StrokeC, CircleShape)
+            StreakDayState.Today -> base.background(Amber).border(2.dp, Ink, CircleShape)
         }
         Box(circle, contentAlignment = Alignment.Center) {
-            if (state != Day.Missed) {
+            if (state != StreakDayState.Missed) {
                 Text(
                     "✓",
-                    color = if (state == Day.Done) AmberText else Ink,
+                    color = Ink,
                     fontSize = 15.sp, fontWeight = FontWeight.Bold
                 )
             }

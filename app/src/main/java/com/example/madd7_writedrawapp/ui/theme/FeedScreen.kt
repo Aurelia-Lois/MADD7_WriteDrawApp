@@ -1,5 +1,8 @@
 package com.example.madd7_writedrawapp.ui.theme
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -226,7 +229,18 @@ fun FeedScreen(
 
                     Gap(14)
 
-                    if (isDrawing) {
+                    if (work.imageResId != null) {
+                        Image(
+                            painter = painterResource(id = work.imageResId),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                        Gap(12)
+                    } else if (isDrawing) {
                         DrawingPreviewCanvas(
                             drawingData = work.drawingData,
                             modifier = Modifier

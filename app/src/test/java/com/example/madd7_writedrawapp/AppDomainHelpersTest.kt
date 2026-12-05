@@ -6,6 +6,9 @@ import com.example.madd7_writedrawapp.ui.theme.DrawingSerializer
 import com.example.madd7_writedrawapp.ui.theme.FeedFilter
 import com.example.madd7_writedrawapp.ui.theme.Prompt
 import com.example.madd7_writedrawapp.ui.theme.PromptFilter
+import com.example.madd7_writedrawapp.ui.theme.migratedPromptDuration
+import com.example.madd7_writedrawapp.ui.theme.practiceCountdown
+import com.example.madd7_writedrawapp.ui.theme.resolvePracticeDurationMinutes
 import com.example.madd7_writedrawapp.ui.theme.ReminderTimeNormalizer
 import com.example.madd7_writedrawapp.ui.theme.SerializedStroke
 import com.example.madd7_writedrawapp.ui.theme.StreakCalculator
@@ -79,16 +82,16 @@ class AppDomainHelpersTest {
     @Test
     fun promptFilter_filtersByQueryCategoryTimeLevelAndSaved() {
         val prompts = listOf(
-            Prompt("p1", "Morning Poem", "Writing", 15, "Beginner", "Write about dew", isSaved = true),
-            Prompt("p2", "Window Light", "Drawing", 30, "Beginner", "Sketch shadows", isSaved = false),
-            Prompt("p3", "Future Letter", "Writing", 15, "Intermediate", "Address future self", isSaved = true)
+            Prompt("p1", "Morning Poem", "Writing", 720, "Beginner", "Write about dew", isSaved = true),
+            Prompt("p2", "Window Light", "Drawing", 1440, "Beginner", "Sketch shadows", isSaved = false),
+            Prompt("p3", "Future Letter", "Writing", 720, "Intermediate", "Address future self", isSaved = true)
         )
 
         assertEquals(3, PromptFilter.filter(prompts, "", "All", "Any time", "Any level", false).size)
         assertEquals(listOf("p2"), PromptFilter.filter(prompts, "shadows", "All", "Any time", "Any level", false).map { it.id })
         assertEquals(listOf("p1", "p3"), PromptFilter.filter(prompts, "", "Writing", "Any time", "Any level", false).map { it.id })
-        assertEquals(listOf("p1", "p3"), PromptFilter.filter(prompts, "", "All", "≤ 15 MIN", "Any level", false).map { it.id })
-        assertEquals(listOf("p2"), PromptFilter.filter(prompts, "", "All", "30 MIN", "Any level", false).map { it.id })
+        assertEquals(listOf("p1", "p3"), PromptFilter.filter(prompts, "", "All", "12:00", "Any level", false).map { it.id })
+        assertEquals(listOf("p2"), PromptFilter.filter(prompts, "", "All", "24:00", "Any level", false).map { it.id })
         assertEquals(listOf("p3"), PromptFilter.filter(prompts, "", "All", "Any time", "Intermediate", false).map { it.id })
         assertEquals(listOf("p1", "p3"), PromptFilter.filter(prompts, "", "All", "Any time", "Any level", true).map { it.id })
         assertTrue(PromptFilter.filter(prompts, "nonexistent", "All", "Any time", "Any level", false).isEmpty())
@@ -192,5 +195,36 @@ class AppDomainHelpersTest {
         assertTrue(DrawingSerializer.deserialize(null).isEmpty())
         assertTrue(DrawingSerializer.deserialize("SAMPLE_ART_ARI").isEmpty())
         assertTrue(DrawingSerializer.deserialize("DRAW_V1|corrupted").isEmpty())
+    }
+
+    // ---- Practice timer ----
+    @Test
+    fun practiceCountdown_matchesWritingWorkspaceClock() {
+        assertEquals("12:00:00", practiceCountdown(720))
+        assertEquals("24:00:00", practiceCountdown(1440))
+        assertEquals("11:57:00", practiceCountdown(720, elapsedSeconds = 180))
+    }
+
+    @Test
+    fun practiceCountdown_keepsSubHourPromptLengths() {
+        assertEquals("00:30:00", practiceCountdown(30))
+        assertEquals("00:20:00", practiceCountdown(20))
+        assertEquals("00:15:00", practiceCountdown(15))
+        assertEquals("00:10:00", practiceCountdown(10))
+    }
+
+    @Test
+    fun migratedPromptDuration_replacesLegacyShortLengths() {
+        assertEquals(720, migratedPromptDuration("prompt_daily", 30, 720))
+        assertEquals(1440, migratedPromptDuration("prompt_letter", 15, 1440))
+        assertEquals(720, migratedPromptDuration("prompt_daily", 720, 1440))
+        assertEquals(10, migratedPromptDuration("custom_prompt", 10, 720))
+    }
+
+    @Test
+    fun resolvePracticeDurationMinutes_prefersDraftThenPrompt() {
+        assertEquals(20, resolvePracticeDurationMinutes(draftDurationMinutes = 20, promptDurationMinutes = 720))
+        assertEquals(1440, resolvePracticeDurationMinutes(draftDurationMinutes = null, promptDurationMinutes = 1440))
+        assertEquals(720, resolvePracticeDurationMinutes(draftDurationMinutes = null, promptDurationMinutes = null))
     }
 }

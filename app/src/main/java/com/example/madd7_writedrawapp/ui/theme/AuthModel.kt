@@ -6,7 +6,7 @@ data class User(
     val handle: String,
     val displayName: String,
     val avatarLetter: String = handle.trimStart('@').firstOrNull()?.uppercase() ?: "J",
-    val streakCount: Int = 1,
+    val streakCount: Int = 0,
     val preferences: UserPreferences = UserPreferences()
 )
 

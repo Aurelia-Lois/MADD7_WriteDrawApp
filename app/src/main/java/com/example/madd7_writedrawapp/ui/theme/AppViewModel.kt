@@ -181,6 +181,21 @@ class AppViewModel(
         val newList = listOf(newWork) + _works.value
         _works.value = newList
         repository.saveWorks(newList)
+
+        // Increment streak count on entry submission (Private or Public)
+        if (user != null) {
+            val previousUserWorks = _works.value.filter { it.author == user.handle && it.id != newWork.id }
+            val alreadySubmittedToday = previousUserWorks.any { it.timestamp.equals(todayStr, ignoreCase = true) }
+            val newStreakCount = if (alreadySubmittedToday) user.streakCount else (if (user.streakCount == 0) 1 else user.streakCount + 1)
+
+            val updatedUser = user.copy(streakCount = newStreakCount)
+            _currentUser.value = updatedUser
+            _authState.value = AuthState.LoggedIn(updatedUser)
+            viewModelScope.launch {
+                repository.updateUserProfile(updatedUser)
+            }
+        }
+
         return newWork
     }
 

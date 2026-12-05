@@ -57,7 +57,7 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
             handle = formattedHandle,
             displayName = name,
             avatarLetter = AuthValidator.avatarLetterFor(name),
-            streakCount = 1
+            streakCount = 0
         )
         mockUserStore[normalizedEmail] = newUser
 
@@ -83,7 +83,7 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
             handle = AuthValidator.normalizeHandle(normalizedEmail.substringBefore("@")),
             displayName = normalizedEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
             avatarLetter = AuthValidator.avatarLetterFor(normalizedEmail, fallback = "U"),
-            streakCount = 7
+            streakCount = 0
         ).also { mockUserStore[normalizedEmail] = it }
 
         val token = AuthToken(
@@ -103,7 +103,7 @@ class MockAuthApiService(private val sessionManager: SessionManager) : AuthApiSe
             handle = "@googleuser",
             displayName = "Google User",
             avatarLetter = "G",
-            streakCount = 5
+            streakCount = 0
         )
         val token = AuthToken("mock_google_token", "mock_google_refresh")
         sessionManager.saveSession(user, token)

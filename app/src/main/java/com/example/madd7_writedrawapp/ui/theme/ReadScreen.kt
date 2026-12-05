@@ -3,6 +3,9 @@ package com.example.madd7_writedrawapp.ui.theme
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -174,7 +177,18 @@ fun ReadScreen(
 
             Gap(14)
 
-            if (isDrawing) {
+            if (work.imageResId != null) {
+                Image(
+                    painter = painterResource(id = work.imageResId),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+                Gap(14)
+            } else if (isDrawing) {
                 DrawingPreviewCanvas(
                     drawingData = work.drawingData,
                     modifier = Modifier

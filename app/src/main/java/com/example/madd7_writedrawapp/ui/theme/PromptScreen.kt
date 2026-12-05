@@ -1,5 +1,8 @@
 package com.example.madd7_writedrawapp.ui.theme
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,11 +67,11 @@ fun PromptsScreen(
 
     val defaultPrompts = remember {
         listOf(
-            Prompt("prompt_daily", Sample.DAILY_PROMPT, "Writing", 30, "Beginner", "Writing guide...", false, 123),
-            Prompt("prompt_quiet", "Draw the quiet in an ordinary object", "Drawing", 20, "Beginner", "Drawing guide...", true, 84),
-            Prompt("prompt_letter", "A letter to your future self", "Writing", 15, "Intermediate", "Letter guide...", false, 42),
-            Prompt("prompt_window", "Capture the light coming through a window", "Drawing", 30, "Beginner", "Light guide...", false, 95),
-            Prompt("prompt_sound", "Describe a sound from your childhood", "Writing", 10, "Beginner", "Sound guide...", true, 67)
+            Prompt("prompt_daily", Sample.DAILY_PROMPT, "Writing", 720, "Beginner", "Writing guide...", false, 123),
+            Prompt("prompt_quiet", "Draw the quiet in an ordinary object", "Drawing", 1440, "Beginner", "Drawing guide...", true, 84),
+            Prompt("prompt_letter", "A letter to your future self", "Writing", 720, "Intermediate", "Letter guide...", false, 42),
+            Prompt("prompt_window", "Capture the light coming through a window", "Drawing", 1440, "Beginner", "Light guide...", false, 95),
+            Prompt("prompt_sound", "Describe a sound from your childhood", "Writing", 720, "Beginner", "Sound guide...", true, 67)
         )
     }
 
@@ -153,8 +158,8 @@ fun PromptsScreen(
                 selectedTimeFilter != "Any time"
             ) {
                 selectedTimeFilter = when (selectedTimeFilter) {
-                    "Any time" -> "≤ 15 MIN"
-                    "≤ 15 MIN" -> "30 MIN"
+                    "Any time" -> "12:00"
+                    "12:00" -> "24:00"
                     else -> "Any time"
                 }
                 onFilter(selectedTimeFilter)
@@ -194,20 +199,33 @@ fun PromptsScreen(
             selectedTimeFilter == "Any time" &&
             selectedLevelFilter == "Any level"
         if (noFiltersActive) {
+            val dailyPrompt = if (viewModel != null) {
+                val prompts by viewModel.prompts.collectAsState()
+                prompts.find { it.id == "prompt_daily" }
+            } else null
+            val dailyCoverResId = dailyPrompt?.coverResId ?: com.example.madd7_writedrawapp.R.drawable.cover_feeling
+            val dailyDuration = dailyPrompt?.durationMinutes ?: 720
+
             Column(Modifier.fillMaxWidth().panel(CardDark).padding(14.dp)) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(110.dp)
+                        .height(130.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(BannerBrush)
-                )
+                ) {
+                    Image(
+                        painter = painterResource(id = dailyCoverResId),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Gap(12)
                 LinkText("THE DAILY PRACTICE", 10.sp, color = Muted)
                 Gap(4)
                 Heading(Sample.DAILY_PROMPT, 22.sp)
                 Gap(6)
-                MutedText("Writing  ·  30 MIN  ·  Beginner  ·  123 active entries", 12.sp)
+                MutedText("Writing  ·  ${practiceCountdown(dailyDuration)}  ·  Beginner  ·  123 active entries", 12.sp)
                 Gap(14)
                 AmberButton("Start prompt ↗", onStartPrompt)
             }
@@ -280,22 +298,35 @@ private fun PromptItem(
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            Modifier
+                .size(60.dp)
+                .clip(RoundedCornerShape(12.dp))
+        ) {
+            Image(
+                painter = painterResource(id = prompt.coverResId),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Heading(prompt.title, 16.sp)
             Gap(4)
-            MutedText("${prompt.category}  ·  ${prompt.durationMinutes} MIN  ·  ${prompt.difficulty}", 12.sp)
+            MutedText("${prompt.category}  ·  ${practiceCountdown(prompt.durationMinutes)}  ·  ${prompt.difficulty}", 12.sp)
             Gap(6)
             LinkText("View prompt →", modifier = Modifier.clickable(onClick = onView))
         }
         Box(
             Modifier
-                .size(48.dp)
+                .size(44.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (prompt.isSaved) AmberSoft else Bg)
                 .border(1.dp, if (prompt.isSaved) AmberSoft else StrokeC, RoundedCornerShape(14.dp))
                 .clickable { onToggle(!prompt.isSaved) },
             contentAlignment = Alignment.Center
-        ) { Text("🔖", fontSize = 20.sp) }
+        ) { Text("🔖", fontSize = 18.sp) }
     }
 }
 

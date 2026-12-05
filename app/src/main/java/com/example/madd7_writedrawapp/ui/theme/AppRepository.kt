@@ -49,51 +49,56 @@ class AppRepository(context: Context) : WriteDrawRepository {
             id = "prompt_daily",
             title = Sample.DAILY_PROMPT,
             category = "Writing",
-            durationMinutes = 30,
+            durationMinutes = listOf(720, 1440).random(),
             difficulty = "Beginner",
             instructions = "Take a moment to sit quietly. Think of a subtle emotion or place that feels familiar yet distant. Write freely without editing yourself.",
             isSaved = false,
-            activeEntriesCount = 123
+            activeEntriesCount = 123,
+            coverResId = com.example.madd7_writedrawapp.R.drawable.cover_feeling
         ),
         Prompt(
             id = "prompt_quiet",
             title = "Draw the quiet in an ordinary object",
             category = "Drawing",
-            durationMinutes = 20,
+            durationMinutes = listOf(720, 1440).random(),
             difficulty = "Beginner",
             instructions = "Look around your space and choose an everyday item. Focus on negative space and light shadows rather than fine outlines.",
             isSaved = true,
-            activeEntriesCount = 84
+            activeEntriesCount = 84,
+            coverResId = com.example.madd7_writedrawapp.R.drawable.cover_quiet
         ),
         Prompt(
             id = "prompt_letter",
             title = "A letter to your future self",
             category = "Writing",
-            durationMinutes = 15,
+            durationMinutes = listOf(720, 1440).random(),
             difficulty = "Intermediate",
             instructions = "Address yourself 5 years from now. What hopes, fears, or gentle reminders do you want them to hold onto?",
             isSaved = false,
-            activeEntriesCount = 42
+            activeEntriesCount = 42,
+            coverResId = com.example.madd7_writedrawapp.R.drawable.cover_letter
         ),
         Prompt(
             id = "prompt_window",
             title = "Capture the light coming through a window",
             category = "Drawing",
-            durationMinutes = 30,
+            durationMinutes = listOf(720, 1440).random(),
             difficulty = "Beginner",
             instructions = "Notice how natural light falls on a surface near a window. Draw the contrast between warm light and soft shadows.",
             isSaved = false,
-            activeEntriesCount = 95
+            activeEntriesCount = 95,
+            coverResId = com.example.madd7_writedrawapp.R.drawable.cover_window
         ),
         Prompt(
             id = "prompt_sound",
             title = "Describe a sound from your childhood",
             category = "Writing",
-            durationMinutes = 10,
+            durationMinutes = listOf(720, 1440).random(),
             difficulty = "Beginner",
             instructions = "Focus on sensory details—rain on a tin roof, crickets on a summer evening, or distant footsteps.",
             isSaved = true,
-            activeEntriesCount = 67
+            activeEntriesCount = 67,
+            coverResId = com.example.madd7_writedrawapp.R.drawable.cover_childhood
         )
     )
 
@@ -119,6 +124,7 @@ class AppRepository(context: Context) : WriteDrawRepository {
             title = Sample.ari.title,
             body = "A sketch exploring shadows on a porcelain coffee mug.",
             drawingData = "SAMPLE_ART_ARI",
+            imageResId = com.example.madd7_writedrawapp.R.drawable.work_ari_cover,
             promptTitle = "Draw the quiet in an ordinary object",
             promptCategory = "Drawing",
             timestamp = "October 15",
@@ -219,6 +225,17 @@ class AppRepository(context: Context) : WriteDrawRepository {
         prefs.edit().putString(KEY_PREFS, obj.toString()).apply()
     }
 
+    private fun coverForPromptId(id: String): Int {
+        return when (id) {
+            "prompt_daily" -> com.example.madd7_writedrawapp.R.drawable.cover_feeling
+            "prompt_quiet" -> com.example.madd7_writedrawapp.R.drawable.cover_quiet
+            "prompt_letter" -> com.example.madd7_writedrawapp.R.drawable.cover_letter
+            "prompt_window" -> com.example.madd7_writedrawapp.R.drawable.cover_window
+            "prompt_sound" -> com.example.madd7_writedrawapp.R.drawable.cover_childhood
+            else -> com.example.madd7_writedrawapp.R.drawable.cover_feeling
+        }
+    }
+
     // Load Prompts
     override fun loadPrompts(): List<Prompt> {
         val jsonStr = prefs.getString(KEY_PROMPTS, null) ?: return initialPrompts
@@ -227,16 +244,18 @@ class AppRepository(context: Context) : WriteDrawRepository {
             val list = mutableListOf<Prompt>()
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val id = obj.getString("id")
                 list.add(
                     Prompt(
-                        id = obj.getString("id"),
+                        id = id,
                         title = obj.getString("title"),
                         category = obj.getString("category"),
                         durationMinutes = obj.getInt("durationMinutes"),
                         difficulty = obj.getString("difficulty"),
                         instructions = obj.optString("instructions", ""),
                         isSaved = obj.optBoolean("isSaved", false),
-                        activeEntriesCount = obj.optInt("activeEntriesCount", 0)
+                        activeEntriesCount = obj.optInt("activeEntriesCount", 0),
+                        coverResId = coverForPromptId(id)
                     )
                 )
             }
@@ -277,14 +296,16 @@ class AppRepository(context: Context) : WriteDrawRepository {
                 if (attachArr != null) {
                     for (j in 0 until attachArr.length()) attachList.add(attachArr.getString(j))
                 }
+                val id = obj.getString("id")
                 list.add(
                     WorkItem(
-                        id = obj.getString("id"),
+                        id = id,
                         author = obj.getString("author"),
                         authorAvatarLetter = obj.optString("authorAvatarLetter", "J"),
                         title = obj.getString("title"),
                         body = obj.getString("body"),
                         drawingData = if (obj.has("drawingData") && !obj.isNull("drawingData")) obj.getString("drawingData") else null,
+                        imageResId = if (id == "work_ari") com.example.madd7_writedrawapp.R.drawable.work_ari_cover else null,
                         promptTitle = if (obj.has("promptTitle") && !obj.isNull("promptTitle")) obj.getString("promptTitle") else null,
                         promptCategory = if (obj.has("promptCategory") && !obj.isNull("promptCategory")) obj.getString("promptCategory") else null,
                         timestamp = obj.getString("timestamp"),
